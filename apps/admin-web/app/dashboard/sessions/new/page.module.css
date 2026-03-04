@@ -1,0 +1,424 @@
+.sessionNew {
+  max-width: 560px;
+}
+
+.sessionNewBack {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  margin-bottom: 1.5rem;
+  transition: color 0.15s;
+}
+
+.sessionNewBack:hover {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.sessionNewHeader {
+  margin-bottom: 1.75rem;
+}
+
+.sessionNewTitle {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.sessionNewSubtitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.sessionNewCard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 1.75rem;
+}
+
+.sessionNewForm {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.sessionNewError {
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: var(--radius);
+  border: 1px solid rgba(220, 38, 38, 0.2);
+}
+
+.sessionNewFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+}
+
+@media (max-width: 520px) {
+  .sessionNewFields {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sessionNewField label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 0.375rem;
+}
+
+.sessionNewInput {
+  width: 100%;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.9375rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.sessionNewInput:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.sessionNewInput::placeholder {
+  color: var(--text-muted);
+}
+
+.sessionNewFieldOptional {
+  padding-top: 0.25rem;
+}
+
+.sessionNewHint {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  margin-top: 0.375rem;
+}
+
+.sessionNewActions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  margin-top: 0.25rem;
+}
+
+.sessionNewSubmit {
+  padding: 0.625rem 1.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: white;
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.sessionNewSubmit:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.sessionNewSubmit:disabled {
+  cursor: not-allowed;
+  opacity: 0.8;
+}
+
+.sessionNewCancel {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color 0.15s;
+}
+
+.sessionNewCancel:hover {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.sessionNewLoading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 3rem 2rem;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.sessionNewLoadingSpinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: sessionNewSpin 0.8s linear infinite;
+}
+
+@keyframes sessionNewSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sessionNewEmpty {
+  margin-top: 1.25rem;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.sessionNewFieldFull {
+  grid-column: 1 / -1;
+}
+
+.sessionNewTextarea {
+  width: 100%;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.9375rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  transition: border-color 0.15s, box-shadow 0.15s;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.sessionNewTextarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.sessionNewTextarea::placeholder {
+  color: var(--text-muted);
+}
+
+/* Timer Styles */
+.sessionNewTimer {
+  display: flex;
+  gap: 1.5rem;
+  margin-bottom: 1.75rem;
+  padding: 1.5rem;
+  background: linear-gradient(135deg, var(--surface) 0%, var(--bg-subtle) 100%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.sessionNewTimerSection {
+  flex: 1;
+}
+
+.sessionNewTimerTitle {
+  margin: 0 0 1rem 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sessionNewTimerTitle::before {
+  content: "⏱️";
+  font-size: 1.25rem;
+}
+
+.sessionNewTimerDisplay {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.sessionNewTimerElapsed,
+.sessionNewTimerRemaining {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+
+.sessionNewTimerLabel {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.sessionNewTimerValue {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  letter-spacing: 0.05em;
+}
+
+.sessionNewTimerElapsedValue {
+  color: var(--accent);
+}
+
+.sessionNewTimerRemainingValue {
+  color: var(--success);
+}
+
+.sessionNewTimerExpired {
+  color: var(--danger);
+  animation: sessionNewPulse 2s infinite;
+}
+
+.sessionNewTimerExpiredAlert {
+  padding: 0.75rem 1rem;
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  color: var(--danger);
+  font-weight: 600;
+  text-align: center;
+  margin-top: 1rem;
+  animation: sessionNewPulse 2s infinite;
+}
+
+.sessionNewTimerInfo {
+  flex: 0 0 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.sessionNewTimerInfoItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+}
+
+.sessionNewTimerInfoLabel {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.sessionNewTimerInfoValue {
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+}
+
+.sessionNewTimerActive {
+  color: var(--success);
+}
+
+.sessionNewTimerInactive {
+  color: var(--text-muted);
+}
+
+@keyframes sessionNewPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@media (max-width: 768px) {
+  .sessionNewTimer {
+    flex-direction: column;
+  }
+  
+  .sessionNewTimerInfo {
+    flex: 1;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  
+  .sessionNewTimerInfoItem {
+    flex: 1 1 calc(50% - 0.5rem);
+    min-width: 140px;
+  }
+}
+
+/* Autocomplete Styles */
+.sessionNewFieldWithAutocomplete {
+  position: relative;
+}
+
+.sessionNewAutocomplete {
+  position: relative;
+}
+
+.sessionNewSuggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  z-index: 10;
+  max-height: 200px;
+  overflow-y: auto;
+  margin-top: 0.25rem;
+}
+
+.sessionNewSuggestion {
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  transition: background-color 0.15s;
+}
+
+.sessionNewSuggestion:last-child {
+  border-bottom: none;
+}
+
+.sessionNewSuggestion:hover {
+  background: var(--bg-subtle);
+}
+
+.sessionNewSuggestionPlate {
+  font-weight: 600;
+  color: var(--text);
+  font-size: 0.9375rem;
+  margin-bottom: 0.25rem;
+}
+
+.sessionNewSuggestionDetails {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.sessionNewSuccess {
+  display: inline-block;
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--success);
+  font-weight: 500;
+}

@@ -1,0 +1,36 @@
+---
+description: When adding dashboard pages, update the sidebar nav
+globs: apps/admin-web/app/dashboard/**/*
+alwaysApply: false
+---
+
+# Admin Dashboard Sidebar
+
+When you add or remove **dashboard pages** (new routes under `/dashboard/...`), you **must** update the sidebar navigation so the new page is reachable from the menu.
+
+## Where to update
+
+- **File:** `apps/admin-web/app/dashboard/layout.tsx`
+- **Variable:** `nav` (array of `{ href, label }`)
+
+## Example
+
+Adding an "Audit log" page at `/dashboard/audit`:
+
+```tsx
+const nav = [
+  { href: "/dashboard", label: "Dashboard" },
+  { href: "/dashboard/zones", label: "Zones" },
+  { href: "/dashboard/sessions", label: "Sessions" },
+  { href: "/dashboard/violations", label: "Violations" },
+  { href: "/dashboard/users", label: "Users" },
+  { href: "/dashboard/audit", label: "Audit log" },  // add new item
+];
+```
+
+- Use the same order as the rest of the nav (logical grouping).
+- `href` must match the route path; `label` is the text shown in the sidebar.
+
+## Footer (Profile / Sign out)
+
+The footer section (user block, Profile link, Sign out) is also in `layout.tsx`. Only add items there if they are account/settings actions, not main app sections.
