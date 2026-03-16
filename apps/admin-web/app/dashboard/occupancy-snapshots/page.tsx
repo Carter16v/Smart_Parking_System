@@ -6,9 +6,11 @@ import { api, ApiError, type OccupancySnapshotEntry } from "@/lib/api";
 const PAGE_SIZE = 25;
 
 export default function OccupancySnapshotsPage() {
-  const [data, setData] = useState<{ snapshots: OccupancySnapshotEntry[]; total: number } | null>(null);
+  const [data, setData] = useState<{ snapshots: OccupancySnapshotEntry[]; total: number; source?: string; persisted?: boolean } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [captureBusy, setCaptureBusy] = useState(false);
+  const [captureMsg, setCaptureMsg] = useState("");
   const [offset, setOffset] = useState(0);
   const [zoneIdFilter, setZoneIdFilter] = useState("");
   const [fromDate, setFromDate] = useState("");
@@ -35,7 +37,7 @@ export default function OccupancySnapshotsPage() {
     if (zoneIdFilter) params.set("zoneId", zoneIdFilter);
     if (fromDate) params.set("from", fromDate);
     if (toDate) params.set("to", toDate);
-    api<{ snapshots: OccupancySnapshotEntry[]; total: number }>(`/api/occupancy-snapshots?${params}`)
+    api<{ snapshots: OccupancySnapshotEntry[]; total: number; source?: string; persisted?: boolean }>(`/api/occupancy-snapshots?${params}`)
       .then((res) => {
         setData((prev) => (append && prev ? { snapshots: [...prev.snapshots, ...res.snapshots], total: res.total } : res));
         setOffset(off);
@@ -50,6 +52,22 @@ export default function OccupancySnapshotsPage() {
   useEffect(() => {
     load(0, false);
   }, [zoneIdFilter, fromDate, toDate]);
+
+  async function captureNow() {
+    setCaptureMsg("");
+    setCaptureBusy(true);
+    try {
+      const res = await api<{ ok: boolean; count: number; capturedAt: string }>("/api/occupancy-snapshots/capture", {
+        method: "POST",
+      });
+      setCaptureMsg(`Captured ${res.count} snapshot rows at ${new Date(res.capturedAt).toLocaleString()}.`);
+      load(0, false);
+    } catch (err) {
+      setCaptureMsg(err instanceof ApiError ? err.message : "Failed to capture snapshots.");
+    } finally {
+      setCaptureBusy(false);
+    }
+  }
 
   const snapshots = data?.snapshots ?? [];
   const total = data?.total ?? 0;
@@ -167,7 +185,16 @@ export default function OccupancySnapshotsPage() {
         <label style={{ fontSize: "0.875rem" }}>To</label>
         <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} style={{ padding: "0.5rem", border: "1px solid var(--border)", borderRadius: "var(--radius)", background: "var(--surface)", color: "var(--text)" }} />
         <button type="button" onClick={() => load(0, false)} style={{ padding: "0.5rem 1rem", background: "var(--accent)", border: "none", borderRadius: "var(--radius)", color: "white", fontWeight: 600 }}>Search</button>
+        <button type="button" onClick={captureNow} disabled={captureBusy} style={{ padding: "0.5rem 1rem", background: "#0f172a", border: "none", borderRadius: "var(--radius)", color: "white", fontWeight: 600, opacity: captureBusy ? 0.7 : 1 }}>
+          {captureBusy ? "Capturing..." : "Capture snapshot now"}
+        </button>
       </div>
+      {captureMsg && <p style={{ color: captureMsg.toLowerCase().includes("failed") ? "var(--danger)" : "var(--success)", marginBottom: "1rem" }}>{captureMsg}</p>}
+      {data?.source === "derived-live" && (
+        <p style={{ color: "var(--text-muted)", marginBottom: "1rem" }}>
+          Showing live derived occupancy because no persisted snapshots exist yet. Click "Capture snapshot now" to store them.
+        </p>
+      )}
       {error && <p style={{ color: "var(--danger)", marginBottom: "1rem" }}>{error}</p>}
       {loading && snapshots.length === 0 ? (
         <p style={{ color: "var(--text-muted)" }}>Loading…</p>

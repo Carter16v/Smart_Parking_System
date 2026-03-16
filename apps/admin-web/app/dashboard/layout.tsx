@@ -15,6 +15,7 @@ const nav: { href: string; label: string; roles: Role[] }[] = [
   { href: "/dashboard/violations", label: "Violations", roles: ["ADMIN", "MARSHAL"] },
   { href: "/dashboard/users", label: "Users", roles: ["ADMIN"] },
   { href: "/dashboard/transactions", label: "Transactions", roles: ["ADMIN"] },
+  { href: "/dashboard/wallet-topups", label: "Wallet Topups", roles: ["ADMIN"] },
   { href: "/dashboard/banners", label: "Banners", roles: ["ADMIN"] },
   { href: "/dashboard/audit", label: "Audit log", roles: ["ADMIN"] },
   { href: "/dashboard/webhook-logs", label: "Webhook logs", roles: ["ADMIN"] },

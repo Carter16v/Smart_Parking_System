@@ -15,21 +15,28 @@ class SettingsPage extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const _SettingTile(
-            title: 'Notification Preferences',
-            subtitle: 'Configure expiry, payment, and violation alerts',
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: const Text('Profile'),
+              subtitle: const Text('View your account details'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/profile'),
+            ),
           ),
           const _SettingTile(
             title: 'Language',
             subtitle: 'English (default)',
+            leadingIcon: Icons.language_outlined,
           ),
-          const _SettingTile(
-            title: 'Theme',
-            subtitle: 'System default',
-          ),
-          const _SettingTile(
-            title: 'Security',
-            subtitle: 'Biometric unlock and session handling (next)',
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.gavel_outlined),
+              title: const Text('Violations'),
+              subtitle: const Text('View your parking violations'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/violations'),
+            ),
           ),
           const SizedBox(height: 12),
           Card(
@@ -72,15 +79,18 @@ class _SettingTile extends StatelessWidget {
   const _SettingTile({
     required this.title,
     required this.subtitle,
+    this.leadingIcon,
   });
 
   final String title;
   final String subtitle;
+  final IconData? leadingIcon;
 
   @override
   Widget build(BuildContext context) {
     return Card(
       child: ListTile(
+        leading: leadingIcon != null ? Icon(leadingIcon) : null,
         title: Text(title),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),

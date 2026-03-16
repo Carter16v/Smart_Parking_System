@@ -14,14 +14,16 @@ class AppEnv {
     'API_BASE_URLS',
     defaultValue: '',
   );
-  static const String stripePublishableKey = String.fromEnvironment(
-    'STRIPE_PUBLISHABLE_KEY',
-    defaultValue: '',
+  static const String marshalAppUrl = String.fromEnvironment(
+    'MARSHAL_APP_URL',
+    defaultValue: 'intelliparkmarshal://home',
   );
 
   static const List<String> _defaultLanApiBaseUrls = [
     'http://10.150.6.82:4000',
     'http://192.168.1.208:4000',
+    'http://143.244.184.63:82',
+    'http://143.244.184.63:4000',
   ];
 
   static String get apiBaseUrl {

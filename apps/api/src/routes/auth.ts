@@ -169,8 +169,40 @@ authRouter.get("/me", requireAuth(), (req, res) => {
     id: user.id,
     email: user.email,
     name: user.name,
+    phone: user.phone ?? null,
     role: user.role.code,
     walletBalanceCents: user.walletBalanceCents ?? 0,
+  });
+});
+
+const updateMeBody = z.object({
+  name: z.string().min(1).max(120).optional().nullable(),
+  phone: z.string().min(5).max(20).optional().nullable(),
+});
+
+authRouter.patch("/me", requireAuth(), async (req, res) => {
+  const parsed = updateMeBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid body", details: parsed.error.flatten() });
+    return;
+  }
+  const currentUser = (req as any).user;
+  const d = parsed.data;
+  const updated = await prisma.user.update({
+    where: { id: currentUser.id },
+    data: {
+      ...(d.name !== undefined ? { name: d.name?.trim() ? d.name.trim() : null } : {}),
+      ...(d.phone !== undefined ? { phone: d.phone?.trim() ? d.phone.trim() : null } : {}),
+    },
+    include: { role: true },
+  });
+  res.json({
+    id: updated.id,
+    email: updated.email,
+    name: updated.name,
+    phone: updated.phone,
+    role: updated.role.code,
+    walletBalanceCents: updated.walletBalanceCents ?? 0,
   });
 });
 

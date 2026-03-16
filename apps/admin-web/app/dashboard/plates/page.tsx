@@ -34,6 +34,7 @@ function statusColor(status: string | null): string {
 }
 
 export default function PlatesPage() {
+  const [isHydrated, setIsHydrated] = useState(false);
   const [plates, setPlates] = useState<PlateRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -52,6 +53,10 @@ export default function PlatesPage() {
       .catch(() => setPlates([]))
       .finally(() => setLoading(false));
   }
+
+  useEffect(() => {
+    setIsHydrated(true);
+  }, []);
 
   useEffect(() => {
     load();
@@ -73,6 +78,14 @@ export default function PlatesPage() {
   // Get unique zones for filter dropdown
   const availableZones = [...new Set(plates.map(p => p.lastZoneCode).filter(Boolean))].sort();
 
+  if (!isHydrated) {
+    return (
+      <div style={{ padding: "2rem" }}>
+        <p style={{ color: "var(--text-muted)" }}>Loading plates…</p>
+      </div>
+    );
+  }
+
   return (
     <div style={{ padding: "2rem" }}>
       <div
@@ -86,6 +99,22 @@ export default function PlatesPage() {
         }}
       >
         <h1 style={{ margin: 0, fontSize: "1.5rem" }}>Plates</h1>
+        <Link
+          href="/dashboard/plates/new"
+          style={{
+            padding: "0.6rem 1rem",
+            background: "var(--accent)",
+            color: "white",
+            border: "none",
+            borderRadius: "8px",
+            fontWeight: 600,
+            textDecoration: "none",
+            display: "inline-flex",
+            alignItems: "center",
+          }}
+        >
+          Add New Plate
+        </Link>
       </div>
 
       {/* Statistics Cards */}

@@ -131,18 +131,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               child: Container(
                                 width: 108,
                                 height: 108,
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(30),
-                                  border: Border.all(color: subtleBorder),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Color(0x14000000),
-                                      blurRadius: 22,
-                                      offset: Offset(0, 10),
-                                    ),
-                                  ],
-                                ),
+
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(24),
                                   child: Image.asset(
@@ -175,6 +164,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                                   ),
                               textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 6),
+                            TextButton.icon(
+                              onPressed: _submitting ? null : () => context.go('/entry'),
+                              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                              label: const Text('Back to account type'),
                             ),
                             const SizedBox(height: 20),
                             Card(

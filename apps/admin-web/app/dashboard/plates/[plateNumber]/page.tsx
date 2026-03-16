@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { api, type VehicleDetails } from "@/lib/api";
+import { ApiError, api, type UserAdmin, type VehicleDetails, type Zone } from "@/lib/api";
 
 const thStyle: React.CSSProperties = {
   padding: "0.75rem 1rem",
@@ -49,6 +49,7 @@ function complianceScoreColor(score: number): string {
 }
 
 export default function PlateDetailsPage() {
+  const [isHydrated, setIsHydrated] = useState(false);
   const params = useParams();
   const router = useRouter();
   const plateNumber = params.plateNumber as string;
@@ -57,6 +58,58 @@ export default function PlateDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string>("vehicle");
+  const [editOpen, setEditOpen] = useState(false);
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editSuccess, setEditSuccess] = useState<string | null>(null);
+  const [motorists, setMotorists] = useState<UserAdmin[]>([]);
+  const [zones, setZones] = useState<Zone[]>([]);
+  const [editForm, setEditForm] = useState({
+    userId: "",
+    plateNumber: "",
+    make: "",
+    model: "",
+    color: "",
+    year: "",
+    vehicleType: "SEDAN",
+    complianceScore: "100",
+    riskLevel: "LOW",
+    averageParkingDuration: "",
+    overstayFrequency: "",
+    paymentReliability: "",
+    repeatOffenderFlag: false,
+    totalRevenueCents: "0",
+    outstandingBalanceCents: "0",
+    totalFinesCents: "0",
+    lastPaymentAt: "",
+    deviceLastUsed: "",
+    lastLoginAt: "",
+    favoriteZoneId: "",
+    plateRecognitionImage: "",
+    insuranceVerified: false,
+    pricingTier: "",
+    corporateFleetId: "",
+  });
+
+  function asDateInput(value: string | null | undefined): string {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    const iso = date.toISOString();
+    return iso.slice(0, 16);
+  }
+
+  function parseOptionalInt(value: string): number | null | undefined {
+    if (!value.trim()) return undefined;
+    const n = Number.parseInt(value, 10);
+    return Number.isNaN(n) ? null : n;
+  }
+
+  function parseOptionalFloat(value: string): number | null | undefined {
+    if (!value.trim()) return undefined;
+    const n = Number.parseFloat(value);
+    return Number.isNaN(n) ? null : n;
+  }
 
   // Tab configuration with icons and colors
   const tabs = [
@@ -87,18 +140,142 @@ export default function PlateDetailsPage() {
   ];
 
   useEffect(() => {
+    setIsHydrated(true);
+  }, []);
+
+  async function loadPlateDetails(targetPlate: string) {
+    try {
+      const data = await api<VehicleDetails>(`/api/plates/${encodeURIComponent(targetPlate)}`);
+      setPlateDetails(data);
+      setEditForm({
+        userId: data.user.id,
+        plateNumber: data.plateNumber,
+        make: data.vehicle.make,
+        model: data.vehicle.model,
+        color: data.vehicle.color,
+        year: data.vehicle.year == null ? "" : String(data.vehicle.year),
+        vehicleType: data.vehicle.vehicleType,
+        complianceScore: String(data.vehicle.complianceScore ?? 100),
+        riskLevel: data.vehicle.riskLevel ?? "LOW",
+        averageParkingDuration:
+          data.vehicle.averageParkingDuration == null ? "" : String(data.vehicle.averageParkingDuration),
+        overstayFrequency:
+          data.vehicle.overstayFrequency == null ? "" : String(data.vehicle.overstayFrequency),
+        paymentReliability:
+          data.vehicle.paymentReliability == null ? "" : String(data.vehicle.paymentReliability),
+        repeatOffenderFlag: Boolean(data.vehicle.repeatOffenderFlag),
+        totalRevenueCents: String(data.vehicle.totalRevenueCents ?? 0),
+        outstandingBalanceCents: String(data.vehicle.outstandingBalanceCents ?? 0),
+        totalFinesCents: String(data.vehicle.totalFinesCents ?? 0),
+        lastPaymentAt: asDateInput(data.vehicle.lastPaymentAt),
+        deviceLastUsed: data.vehicle.deviceLastUsed ?? "",
+        lastLoginAt: asDateInput(data.vehicle.lastLoginAt),
+        favoriteZoneId: data.vehicle.favoriteZone?.id ?? "",
+        plateRecognitionImage: data.vehicle.plateRecognitionImage ?? "",
+        insuranceVerified: Boolean(data.vehicle.insuranceVerified),
+        pricingTier: data.vehicle.pricingTier ?? "",
+        corporateFleetId: data.vehicle.corporateFleetId ?? "",
+      });
+      setError(null);
+    } catch (err) {
+      console.error("Failed to load plate details:", err);
+      setError("Plate not found");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
     if (!plateNumber) return;
-    
-    api<VehicleDetails>(`/api/plates/${encodeURIComponent(plateNumber)}`)
-      .then(setPlateDetails)
-      .catch((err) => {
-        console.error("Failed to load plate details:", err);
-        setError("Plate not found");
-      })
-      .finally(() => setLoading(false));
+    setLoading(true);
+    loadPlateDetails(plateNumber);
   }, [plateNumber]);
 
-  if (loading) {
+  useEffect(() => {
+    api<UserAdmin[]>("/api/users")
+      .then((users) => setMotorists(users.filter((u) => u.role?.code === "MOTORIST")))
+      .catch(() => setMotorists([]));
+    api<Zone[]>("/api/zones")
+      .then(setZones)
+      .catch(() => setZones([]));
+  }, []);
+
+  async function submitEditPlate(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!plateDetails?.vehicle?.id) return;
+    setEditError(null);
+    setEditSuccess(null);
+
+    const year = parseOptionalInt(editForm.year);
+    const averageParkingDuration = parseOptionalInt(editForm.averageParkingDuration);
+    const totalRevenueCents = parseOptionalInt(editForm.totalRevenueCents);
+    const outstandingBalanceCents = parseOptionalInt(editForm.outstandingBalanceCents);
+    const totalFinesCents = parseOptionalInt(editForm.totalFinesCents);
+    const complianceScore = parseOptionalInt(editForm.complianceScore);
+    const overstayFrequency = parseOptionalFloat(editForm.overstayFrequency);
+    const paymentReliability = parseOptionalFloat(editForm.paymentReliability);
+
+    if (
+      year === null ||
+      averageParkingDuration === null ||
+      totalRevenueCents === null ||
+      outstandingBalanceCents === null ||
+      totalFinesCents === null ||
+      complianceScore === null ||
+      overstayFrequency === null ||
+      paymentReliability === null
+    ) {
+      setEditError("One or more numeric fields are invalid.");
+      return;
+    }
+
+    setEditSubmitting(true);
+    try {
+      await api(`/api/vehicles/${encodeURIComponent(plateDetails.vehicle.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          userId: editForm.userId,
+          plateNumber: editForm.plateNumber.trim().toUpperCase(),
+          make: editForm.make.trim(),
+          model: editForm.model.trim(),
+          color: editForm.color.trim(),
+          year: year ?? null,
+          vehicleType: editForm.vehicleType,
+          complianceScore: complianceScore ?? 100,
+          riskLevel: editForm.riskLevel,
+          averageParkingDuration: averageParkingDuration ?? null,
+          overstayFrequency: overstayFrequency ?? null,
+          paymentReliability: paymentReliability ?? null,
+          repeatOffenderFlag: editForm.repeatOffenderFlag,
+          totalRevenueCents: totalRevenueCents ?? 0,
+          outstandingBalanceCents: outstandingBalanceCents ?? 0,
+          totalFinesCents: totalFinesCents ?? 0,
+          lastPaymentAt: editForm.lastPaymentAt ? new Date(editForm.lastPaymentAt).toISOString() : null,
+          deviceLastUsed: editForm.deviceLastUsed.trim() || null,
+          lastLoginAt: editForm.lastLoginAt ? new Date(editForm.lastLoginAt).toISOString() : null,
+          favoriteZoneId: editForm.favoriteZoneId || null,
+          plateRecognitionImage: editForm.plateRecognitionImage.trim() || null,
+          insuranceVerified: editForm.insuranceVerified,
+          pricingTier: editForm.pricingTier.trim() || null,
+          corporateFleetId: editForm.corporateFleetId.trim() || null,
+        }),
+      });
+
+      setEditSuccess("Plate updated successfully.");
+      await loadPlateDetails(editForm.plateNumber.trim().toUpperCase());
+      if (editForm.plateNumber.trim().toUpperCase() !== plateNumber.toUpperCase()) {
+        router.replace(`/dashboard/plates/${encodeURIComponent(editForm.plateNumber.trim().toUpperCase())}`);
+      }
+      setEditOpen(false);
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "Failed to update plate.";
+      setEditError(message);
+    } finally {
+      setEditSubmitting(false);
+    }
+  }
+
+  if (!isHydrated || loading) {
     return (
       <div>
         <p style={{ color: "var(--text-muted)" }}>Loading plate details…</p>
@@ -629,6 +806,31 @@ export default function PlateDetailsPage() {
         </h2>
         <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
           <button
+            onClick={() => {
+              setEditError(null);
+              setEditSuccess(null);
+              setEditOpen((v) => !v);
+            }}
+            style={{
+              padding: "0.75rem 1.5rem",
+              background: "#0f172a",
+              color: "white",
+              border: "none",
+              borderRadius: "8px",
+              fontWeight: 600,
+              cursor: "pointer",
+              transition: "all 0.2s ease",
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.opacity = "0.9";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.opacity = "1";
+            }}
+          >
+            {editOpen ? "Close Edit Form" : "Edit Plate"}
+          </button>
+          <button
             onClick={() => router.push(`/dashboard/sessions?plate=${encodeURIComponent(plateDetails.plateNumber)}`)}
             style={{
               padding: "0.75rem 1.5rem",
@@ -672,6 +874,196 @@ export default function PlateDetailsPage() {
           </button>
         </div>
       </div>
+      {editOpen && (
+        <form
+          onSubmit={submitEditPlate}
+          style={{
+            marginTop: "1rem",
+            background: "#ffffff",
+            border: "1px solid #e2e8f0",
+            borderRadius: "12px",
+            padding: "1.25rem",
+            boxShadow: "0 1px 3px 0 rgba(0,0,0,0.08)",
+          }}
+        >
+          <h3 style={{ margin: "0 0 1rem 0", color: "#1e293b" }}>Edit Plate (Full Vehicle Profile)</h3>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: "0.9rem",
+              marginBottom: "1rem",
+            }}
+          >
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Motorist Owner *</span>
+              <select
+                value={editForm.userId}
+                onChange={(e) => setEditForm((f) => ({ ...f, userId: e.target.value }))}
+                required
+              >
+                <option value="">Select motorist</option>
+                {motorists.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {(m.name ? `${m.name} - ` : "") + m.email}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Plate Number *</span>
+              <input
+                value={editForm.plateNumber}
+                onChange={(e) => setEditForm((f) => ({ ...f, plateNumber: e.target.value.toUpperCase() }))}
+                required
+              />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Make *</span>
+              <input value={editForm.make} onChange={(e) => setEditForm((f) => ({ ...f, make: e.target.value }))} required />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Model *</span>
+              <input value={editForm.model} onChange={(e) => setEditForm((f) => ({ ...f, model: e.target.value }))} required />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Color *</span>
+              <input value={editForm.color} onChange={(e) => setEditForm((f) => ({ ...f, color: e.target.value }))} required />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Year</span>
+              <input type="number" min={1900} max={2100} value={editForm.year} onChange={(e) => setEditForm((f) => ({ ...f, year: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Vehicle Type</span>
+              <select value={editForm.vehicleType} onChange={(e) => setEditForm((f) => ({ ...f, vehicleType: e.target.value }))}>
+                <option value="SEDAN">SEDAN</option>
+                <option value="SUV">SUV</option>
+                <option value="TRUCK">TRUCK</option>
+                <option value="BUS">BUS</option>
+                <option value="MOTORCYCLE">MOTORCYCLE</option>
+              </select>
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Favorite Zone</span>
+              <select value={editForm.favoriteZoneId} onChange={(e) => setEditForm((f) => ({ ...f, favoriteZoneId: e.target.value }))}>
+                <option value="">None</option>
+                {zones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.code} - {z.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Compliance Score (0-100)</span>
+              <input type="number" min={0} max={100} value={editForm.complianceScore} onChange={(e) => setEditForm((f) => ({ ...f, complianceScore: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Risk Level</span>
+              <select value={editForm.riskLevel} onChange={(e) => setEditForm((f) => ({ ...f, riskLevel: e.target.value }))}>
+                <option value="LOW">LOW</option>
+                <option value="MEDIUM">MEDIUM</option>
+                <option value="HIGH">HIGH</option>
+              </select>
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Average Parking Duration (min)</span>
+              <input type="number" min={0} value={editForm.averageParkingDuration} onChange={(e) => setEditForm((f) => ({ ...f, averageParkingDuration: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Overstay Frequency (0-1)</span>
+              <input type="number" min={0} max={1} step="0.01" value={editForm.overstayFrequency} onChange={(e) => setEditForm((f) => ({ ...f, overstayFrequency: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Payment Reliability (0-1)</span>
+              <input type="number" min={0} max={1} step="0.01" value={editForm.paymentReliability} onChange={(e) => setEditForm((f) => ({ ...f, paymentReliability: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Total Revenue (cents)</span>
+              <input type="number" min={0} value={editForm.totalRevenueCents} onChange={(e) => setEditForm((f) => ({ ...f, totalRevenueCents: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Outstanding Balance (cents)</span>
+              <input type="number" min={0} value={editForm.outstandingBalanceCents} onChange={(e) => setEditForm((f) => ({ ...f, outstandingBalanceCents: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Total Fines (cents)</span>
+              <input type="number" min={0} value={editForm.totalFinesCents} onChange={(e) => setEditForm((f) => ({ ...f, totalFinesCents: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Last Payment At</span>
+              <input type="datetime-local" value={editForm.lastPaymentAt} onChange={(e) => setEditForm((f) => ({ ...f, lastPaymentAt: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Last Login At</span>
+              <input type="datetime-local" value={editForm.lastLoginAt} onChange={(e) => setEditForm((f) => ({ ...f, lastLoginAt: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Device Last Used</span>
+              <input value={editForm.deviceLastUsed} onChange={(e) => setEditForm((f) => ({ ...f, deviceLastUsed: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Plate Recognition Image URL</span>
+              <input value={editForm.plateRecognitionImage} onChange={(e) => setEditForm((f) => ({ ...f, plateRecognitionImage: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Pricing Tier</span>
+              <input value={editForm.pricingTier} onChange={(e) => setEditForm((f) => ({ ...f, pricingTier: e.target.value }))} />
+            </label>
+            <label style={{ display: "grid", gap: "0.35rem" }}>
+              <span>Corporate Fleet ID</span>
+              <input value={editForm.corporateFleetId} onChange={(e) => setEditForm((f) => ({ ...f, corporateFleetId: e.target.value }))} />
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginTop: "1.6rem" }}>
+              <input
+                type="checkbox"
+                checked={editForm.repeatOffenderFlag}
+                onChange={(e) => setEditForm((f) => ({ ...f, repeatOffenderFlag: e.target.checked }))}
+              />
+              <span>Repeat Offender Flag</span>
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginTop: "1.6rem" }}>
+              <input
+                type="checkbox"
+                checked={editForm.insuranceVerified}
+                onChange={(e) => setEditForm((f) => ({ ...f, insuranceVerified: e.target.checked }))}
+              />
+              <span>Insurance Verified</span>
+            </label>
+          </div>
+          {editError && <p style={{ color: "#dc2626", margin: "0 0 0.75rem 0" }}>{editError}</p>}
+          {editSuccess && <p style={{ color: "#16a34a", margin: "0 0 0.75rem 0" }}>{editSuccess}</p>}
+          <div style={{ display: "flex", gap: "0.6rem", justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              onClick={() => setEditOpen(false)}
+              style={{
+                padding: "0.55rem 0.9rem",
+                border: "1px solid #cbd5e1",
+                borderRadius: "8px",
+                background: "#ffffff",
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={editSubmitting}
+              style={{
+                padding: "0.55rem 1rem",
+                border: "none",
+                borderRadius: "8px",
+                background: "#0f172a",
+                color: "white",
+                fontWeight: 600,
+              }}
+            >
+              {editSubmitting ? "Saving..." : "Save Changes"}
+            </button>
+          </div>
+        </form>
+      )}
       </div>
     </div>
   );

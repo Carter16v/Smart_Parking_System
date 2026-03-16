@@ -218,7 +218,7 @@ class _TransactionHistoryPageState extends ConsumerState<TransactionHistoryPage>
                             isExpanded: true,
                             items: const [
                               DropdownMenuItem(value: 'ALL', child: Text('All source')),
-                              DropdownMenuItem(value: 'STRIPE_TOPUP', child: Text('Top ups')),
+                              DropdownMenuItem(value: 'ECOCASH_TOPUP', child: Text('EcoCash top ups')),
                               DropdownMenuItem(value: 'SESSION_TOPUP', child: Text('Session top ups')),
                               DropdownMenuItem(value: 'SESSION_START', child: Text('Session start')),
                             ],

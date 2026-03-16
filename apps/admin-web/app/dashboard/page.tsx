@@ -137,6 +137,11 @@ export default function DashboardPage() {
       : `${summary.averageParkingDurationMinutes} min`;
   const recommendationRows = guidance?.suggestions ?? [];
   const congestionRows = guidance?.zones ?? [];
+  const predictionSourceRaw = guidance?.summary?.predictionSource?.toString().toLowerCase();
+  const predictionSource = predictionSourceRaw === "ml" ? "ML" : "Heuristic";
+  const modelVersion = guidance?.summary?.modelVersion ?? "unknown";
+  const congestionTitle =
+    predictionSourceRaw === "ml" ? "Predictive congestion (ML)" : "Predictive congestion (Heuristic)";
   const temporalHeatmapRows = (() => {
     const zonesByCode = new Map(zoneHeatmap.map((z) => [z.zoneCode, z]));
     const byZoneHour = new Map<string, { total: number; count: number }>();
@@ -256,7 +261,33 @@ export default function DashboardPage() {
           marginBottom: "1.5rem",
         }}
       >
-        <ChartCard title="Predictive congestion (heuristic)">
+        <ChartCard title={congestionTitle}>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.85rem" }}>
+            <span
+              style={{
+                padding: "0.2rem 0.55rem",
+                borderRadius: 999,
+                border: "1px solid var(--border)",
+                background: "var(--bg-subtle)",
+                fontSize: "0.75rem",
+                color: "var(--text-muted)",
+              }}
+            >
+              Source: {predictionSource}
+            </span>
+            <span
+              style={{
+                padding: "0.2rem 0.55rem",
+                borderRadius: 999,
+                border: "1px solid var(--border)",
+                background: "var(--bg-subtle)",
+                fontSize: "0.75rem",
+                color: "var(--text-muted)",
+              }}
+            >
+              Model: {modelVersion}
+            </span>
+          </div>
           {congestionRows.length === 0 ? (
             <EmptyChart height={180} text="No prediction data" />
           ) : (
@@ -284,6 +315,32 @@ export default function DashboardPage() {
         </ChartCard>
 
         <ChartCard title="Smart recommendations">
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.85rem" }}>
+            <span
+              style={{
+                padding: "0.2rem 0.55rem",
+                borderRadius: 999,
+                border: "1px solid var(--border)",
+                background: "var(--bg-subtle)",
+                fontSize: "0.75rem",
+                color: "var(--text-muted)",
+              }}
+            >
+              Source: {predictionSource}
+            </span>
+            <span
+              style={{
+                padding: "0.2rem 0.55rem",
+                borderRadius: 999,
+                border: "1px solid var(--border)",
+                background: "var(--bg-subtle)",
+                fontSize: "0.75rem",
+                color: "var(--text-muted)",
+              }}
+            >
+              Model: {modelVersion}
+            </span>
+          </div>
           {recommendationRows.length === 0 ? (
             <EmptyChart height={180} text="No recommendation data" />
           ) : (

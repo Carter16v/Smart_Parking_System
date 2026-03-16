@@ -1,10 +1,7 @@
-import 'dart:math';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_stripe/flutter_stripe.dart' hide Card;
 import 'package:go_router/go_router.dart';
-import '../../../core/config/env.dart';
+import 'package:dio/dio.dart';
 import '../../../core/networking/dio_client.dart';
 import '../../../core/widgets/motorist_curved_nav_bar.dart';
 
@@ -123,118 +120,6 @@ class _WalletPageState extends ConsumerState<WalletPage> {
         '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _topUpWallet() async {
-    var amountText = '5.00';
-    final amount = await showDialog<int>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Add wallet funds'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Enter amount in dollars (minimum \$1.00).'),
-                const SizedBox(height: 10),
-                TextFormField(
-                  initialValue: amountText,
-                  onChanged: (value) => amountText = value,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'Amount (\$)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(null),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final raw = double.tryParse(amountText.trim());
-                if (raw == null || raw <= 0) {
-                  Navigator.of(context).pop(0);
-                  return;
-                }
-                Navigator.of(context).pop((raw * 100).round());
-              },
-              child: const Text('Continue'),
-            ),
-          ],
-        );
-      },
-    );
-    if (amount == null) return;
-    if (amount < 100) {
-      setState(() => _error = 'Minimum wallet top up is \$1.00');
-      return;
-    }
-    if (AppEnv.stripePublishableKey.isEmpty) {
-      setState(() => _error = 'Stripe key is not configured in app.');
-      return;
-    }
-
-    setState(() {
-      _paying = true;
-      _error = '';
-      _paymentResult = '';
-    });
-    try {
-      final idempotency = 'wallet-topup-${DateTime.now().millisecondsSinceEpoch}-${Random().nextInt(99999)}';
-      final res = await ref.read(dioProvider).post<Map<String, dynamic>>(
-            '/api/payments/wallet/topup-intent',
-            data: {'amountCents': amount},
-            options: Options(headers: {'Idempotency-Key': idempotency}),
-          );
-      final body = res.data ?? {};
-      final clientSecret = (body['clientSecret'] ?? '').toString();
-      if (clientSecret.isEmpty) {
-        if (!mounted) return;
-        setState(() => _error = 'Top up client secret is missing.');
-        return;
-      }
-      await Stripe.instance.initPaymentSheet(
-        paymentSheetParameters: SetupPaymentSheetParameters(
-          merchantDisplayName: 'IntelliPark Motorist',
-          paymentIntentClientSecret: clientSecret,
-          allowsDelayedPaymentMethods: true,
-        ),
-      );
-      await Stripe.instance.presentPaymentSheet();
-      if (!mounted) return;
-      setState(() {
-        _paymentResult =
-            'Wallet top up submitted successfully.\n'
-            'Amount: ${_fmtMoney(amount)}\n'
-            'Wallet balance updates after webhook confirmation.';
-      });
-      await _load();
-    } on StripeException catch (e) {
-      if (!mounted) return;
-      final code = e.error.code;
-      if (code == FailureCode.Canceled) {
-        setState(() => _error = 'Top up canceled.');
-      } else {
-        setState(() => _error = e.error.localizedMessage ?? 'Top up failed.');
-      }
-    } on DioException catch (e) {
-      final data = e.response?.data;
-      final apiError = data is Map<String, dynamic> ? data['error'] as String? : null;
-      if (!mounted) return;
-      setState(() => _error = apiError ?? 'Failed to start top up.');
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _error = 'Failed to start top up.');
-    } finally {
-      if (mounted) setState(() => _paying = false);
-    }
-  }
-
   Future<void> _payDueWithWallet(Map<String, dynamic> s) async {
     final dueMinutes = _dueMinutes(s);
     final dueCents = _dueCents(s);
@@ -345,9 +230,9 @@ class _WalletPageState extends ConsumerState<WalletPage> {
                       backgroundColor: Colors.white,
                       foregroundColor: Colors.black,
                     ),
-                    onPressed: _paying ? null : _topUpWallet,
+                    onPressed: _paying ? null : () => context.push('/wallet/topup-request'),
                     icon: const Icon(Icons.add_circle_outline),
-                    label: const Text('Add Funds'),
+                    label: const Text('Add Funds (Submit POP)'),
                   ),
                 ],
               ),
@@ -392,7 +277,7 @@ class _WalletPageState extends ConsumerState<WalletPage> {
                           OutlinedButton.icon(
                             onPressed: () => context.push('/session/active'),
                             icon: const Icon(Icons.payment),
-                            label: const Text('Open Stripe Payment'),
+                            label: const Text('Open EcoCash Payment'),
                           ),
                         ],
                       ),

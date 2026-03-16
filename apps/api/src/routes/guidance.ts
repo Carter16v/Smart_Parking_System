@@ -20,6 +20,39 @@ const DUMMY_BASE_LNG = 31.0335;  // Harare fallback
 const TRAFFIC_WEIGHT = 0.25;
 const TRAFFIC_TIMEOUT_MS = 4500;
 type TrafficMode = "auto" | "live" | "heuristic";
+type PredictionSource = "heuristic" | "ml";
+
+type MlZoneInput = {
+  zoneId: string;
+  zoneCode: string;
+  zoneName: string;
+  capacity: number;
+  activeSessions: number;
+  recentStarts: number;
+  recentEnds: number;
+  occupancyPercent: number;
+  trafficIndex: number;
+  baseRatePerMin: number;
+  peakMultiplier?: number | null;
+};
+
+type MlZonePrediction = {
+  zoneId: string;
+  occupancyForecastPercent?: number;
+  congestionScore?: number;
+  confidenceScore?: number;
+  demandClass?: "low" | "medium" | "high" | "critical";
+  likelyToFillInMinutes?: number | null;
+  suggestedRatePerMin?: number;
+  recommendationScore?: number;
+  recommendationReason?: string;
+};
+
+type MlGuidanceResponse = {
+  modelVersion?: string;
+  predictorUsed?: string;
+  predictions?: MlZonePrediction[];
+};
 
 function fallbackCoordinates(index: number, latitude: unknown, longitude: unknown) {
   if (latitude != null && longitude != null) {
@@ -188,6 +221,44 @@ async function loadPredictionConfig(): Promise<PredictionConfig> {
   };
 }
 
+async function fetchMlPredictions(
+  zones: MlZoneInput[],
+  config: PredictionConfig
+): Promise<{ byZoneId: Map<string, MlZonePrediction>; modelVersion: string | null } | null> {
+  if (!env.ML_GUIDANCE_ENABLED || !env.ML_GUIDANCE_URL || zones.length === 0) {
+    return null;
+  }
+
+  const ac = new AbortController();
+  const timeout = setTimeout(() => ac.abort(), env.ML_GUIDANCE_TIMEOUT_MS);
+  try {
+    const url = new URL("/predict/zone-demand", env.ML_GUIDANCE_URL).toString();
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ zones, config }),
+      signal: ac.signal,
+    });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as MlGuidanceResponse;
+    const predictions = Array.isArray(payload.predictions) ? payload.predictions : [];
+    const byZoneId = new Map<string, MlZonePrediction>();
+    for (const row of predictions) {
+      const zoneId = (row.zoneId ?? "").trim();
+      if (!zoneId) continue;
+      byZoneId.set(zoneId, row);
+    }
+    return {
+      byZoneId,
+      modelVersion: typeof payload.modelVersion === "string" ? payload.modelVersion : null,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 guidanceRouter.get("/", motoristOrAdmin, async (_req, res) => {
   const now = new Date();
   const windowStart = new Date(now.getTime() - TREND_WINDOW_MS);
@@ -315,14 +386,51 @@ guidanceRouter.get("/", motoristOrAdmin, async (_req, res) => {
       suggestedRatePerMin: prediction.suggestedRatePerMin,
       recommendationScore: prediction.recommendationScore,
       recommendationReason: prediction.recommendationReason,
+      occupancyForecastPercent: prediction.features.occupancyPercent,
+      predictionSource: "heuristic" as PredictionSource,
       ratePerMin: String(z.ratePerMin),
       latitude: coords.latitude,
       longitude: coords.longitude,
     };
   }));
 
+  const mlInputs: MlZoneInput[] = zoneList.map((z) => ({
+    zoneId: z.zoneId,
+    zoneCode: z.code,
+    zoneName: z.name,
+    capacity: z.capacity,
+    activeSessions: z.activeSessions,
+    recentStarts: startedByZone[z.zoneId] ?? 0,
+    recentEnds: endedByZone[z.zoneId] ?? 0,
+    occupancyPercent: z.occupancyPercent,
+    trafficIndex: z.trafficIndex,
+    baseRatePerMin: Number(z.ratePerMin),
+    peakMultiplier: null,
+  }));
+  const ml = await fetchMlPredictions(mlInputs, config);
+  const mergedZoneList = zoneList.map((z) => {
+    const m = ml?.byZoneId.get(z.zoneId);
+    if (!m) return z;
+    return {
+      ...z,
+      occupancyForecastPercent:
+        typeof m.occupancyForecastPercent === "number" ? m.occupancyForecastPercent : z.occupancyForecastPercent,
+      congestionScore: typeof m.congestionScore === "number" ? m.congestionScore : z.congestionScore,
+      confidenceScore: typeof m.confidenceScore === "number" ? m.confidenceScore : z.confidenceScore,
+      demandClass: m.demandClass ?? z.demandClass,
+      likelyToFillInMinutes:
+        m.likelyToFillInMinutes !== undefined ? m.likelyToFillInMinutes : z.likelyToFillInMinutes,
+      suggestedRatePerMin:
+        typeof m.suggestedRatePerMin === "number" ? m.suggestedRatePerMin : z.suggestedRatePerMin,
+      recommendationScore:
+        typeof m.recommendationScore === "number" ? m.recommendationScore : z.recommendationScore,
+      recommendationReason: m.recommendationReason ?? z.recommendationReason,
+      predictionSource: "ml" as PredictionSource,
+    };
+  });
+
   const suggestions = recommendZones(
-    zoneList.map((z) => ({
+    mergedZoneList.map((z) => ({
       zoneId: z.zoneId,
       zoneCode: z.code,
       zoneName: z.name,
@@ -344,10 +452,10 @@ guidanceRouter.get("/", motoristOrAdmin, async (_req, res) => {
   );
 
   res.json({
-    zones: zoneList,
+    zones: mergedZoneList,
     suggestions,
     summary: {
-      approach: "Heuristic scoring engine (ML-ready interface)",
+      approach: ml ? "ML-assisted scoring engine with heuristic fallback" : "Heuristic scoring engine (ML-ready interface)",
       trafficMode,
       trafficSource:
         trafficMode === "heuristic"
@@ -356,7 +464,8 @@ guidanceRouter.get("/", motoristOrAdmin, async (_req, res) => {
             ? "tomtom-flow-v4 (with heuristic fallback)"
             : "heuristic-placeholder-v1 (TOMTOM_API_KEY missing)",
       trendWindowMinutes: TREND_WINDOW_MS / 60000,
-      modelVersion: "heuristic-v1",
+      modelVersion: ml?.modelVersion ?? "heuristic-v1",
+      predictionSource: ml ? "ml" : "heuristic",
       config,
     },
   });

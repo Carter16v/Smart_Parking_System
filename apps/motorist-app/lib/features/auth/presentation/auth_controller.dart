@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/networking/dio_client.dart';
+import '../../../core/notifications/push_notifications_service.dart';
 import '../data/auth_repository.dart';
 
 enum AuthStatus {
@@ -17,6 +19,9 @@ class AuthController extends Notifier<AuthStatus> {
   Future<void> _load() async {
     final signedIn = await ref.read(authRepositoryProvider).isSignedIn();
     state = signedIn ? AuthStatus.authenticated : AuthStatus.unauthenticated;
+    if (signedIn) {
+      await PushNotificationsService.syncDeviceToken(dio: ref.read(dioProvider));
+    }
   }
 
   Future<Map<String, dynamic>> login({
@@ -26,6 +31,7 @@ class AuthController extends Notifier<AuthStatus> {
     final response =
         await ref.read(authRepositoryProvider).login(email: email, password: password);
     state = AuthStatus.authenticated;
+    await PushNotificationsService.syncDeviceToken(dio: ref.read(dioProvider));
     return response;
   }
 
@@ -40,9 +46,11 @@ class AuthController extends Notifier<AuthStatus> {
           name: name,
         );
     state = AuthStatus.authenticated;
+    await PushNotificationsService.syncDeviceToken(dio: ref.read(dioProvider));
   }
 
   Future<void> logout() async {
+    await PushNotificationsService.unregisterToken(ref.read(dioProvider));
     await ref.read(authRepositoryProvider).logout();
     state = AuthStatus.unauthenticated;
   }

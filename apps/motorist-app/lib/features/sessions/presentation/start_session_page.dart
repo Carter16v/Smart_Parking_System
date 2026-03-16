@@ -2,12 +2,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_stripe/flutter_stripe.dart' hide Card;
-import '../../../core/config/env.dart';
+import '../../../core/payments/ecocash_status_poller.dart';
 import '../../../core/networking/dio_client.dart';
 
 class StartSessionPage extends ConsumerStatefulWidget {
-  const StartSessionPage({super.key});
+  const StartSessionPage({super.key, this.initialZoneId});
+
+  final String? initialZoneId;
 
   @override
   ConsumerState<StartSessionPage> createState() => _StartSessionPageState();
@@ -78,7 +79,11 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
           _selectedPlate = _savedPlates.first;
         }
         if (_zones.isNotEmpty) {
-          _zoneId = (_zones.first['id'] ?? '').toString();
+          final preferred = widget.initialZoneId?.trim();
+          final hasPreferred = preferred != null &&
+              preferred.isNotEmpty &&
+              _zones.any((z) => (z['id'] ?? '').toString() == preferred);
+          _zoneId = hasPreferred ? preferred : (_zones.first['id'] ?? '').toString();
         }
       });
     } catch (_) {
@@ -115,20 +120,36 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
       }
       if (paymentMethod == 'wallet') {
         await _startSessionWithWallet(plateValue);
+        setState(() {
+          _message =
+              'Session started with wallet for ${_formatDuration(_durationMinutes)} (${_formatMoney(amountCents)}).';
+        });
       } else {
-        await _startSessionWithStripe(plateValue, amountCents);
+        final paymentRef = await _startSessionWithEcoCash(plateValue, amountCents);
+        final statusBody = await waitForEcoCashStatus(
+          dio: ref.read(dioProvider),
+          paymentRef: paymentRef,
+        );
+        final status = (statusBody['status'] ?? 'PENDING').toString().toUpperCase();
+        if (status == 'SUCCESS') {
+          setState(() {
+            _message =
+                'EcoCash payment confirmed.\n'
+                'Parking space allocated for ${_formatDuration(_durationMinutes)} (${_formatMoney(amountCents)}).';
+          });
+          await _loadZones();
+        } else if (status == 'FAILED') {
+          throw Exception('EcoCash payment failed. Please try again.');
+        } else {
+          setState(() {
+            _message =
+                'EcoCash payment initiated.\n'
+                'Reference: $paymentRef\n'
+                'Still pending callback confirmation.';
+          });
+        }
       }
-      setState(() {
-        _message =
-            'Payment successful. Parking space allocated for ${_formatDuration(_durationMinutes)} (${_formatMoney(amountCents)}).';
-      });
       _plateCtrl.clear();
-    } on StripeException catch (e) {
-      if (e.error.code == FailureCode.Canceled) {
-        setState(() => _error = 'Payment canceled. Session was not allocated.');
-      } else {
-        setState(() => _error = e.error.localizedMessage ?? 'Payment failed.');
-      }
     } on DioException catch (e) {
       final data = e.response?.data;
       final apiError = data is Map<String, dynamic> ? data['error'] as String? : null;
@@ -143,7 +164,7 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
     }
   }
 
-  Future<void> _startSessionWithStripe(String plateValue, int amountCents) async {
+  Future<String> _startSessionWithEcoCash(String plateValue, int amountCents) async {
     final res = await ref.read(dioProvider).post<Map<String, dynamic>>(
           '/api/payments/initiate-session',
           data: {
@@ -153,24 +174,15 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
           },
         );
     final body = res.data ?? {};
-    final clientSecret = (body['clientSecret'] ?? '').toString();
-    if (clientSecret.isEmpty) {
-      throw Exception('Payment client secret missing.');
+    final status = (body['status'] ?? '').toString();
+    final paymentRef = (body['paymentRef'] ?? '').toString();
+    if (paymentRef.isEmpty) {
+      throw Exception('Payment reference missing.');
     }
-    if (AppEnv.stripePublishableKey.isEmpty) {
-      throw Exception(
-        'Stripe key missing. Run app with --dart-define=STRIPE_PUBLISHABLE_KEY=pk_test_...',
-      );
+    if (status != 'PENDING' && status != 'SUCCESS') {
+      throw Exception('EcoCash payment was not successful.');
     }
-
-    await Stripe.instance.initPaymentSheet(
-      paymentSheetParameters: SetupPaymentSheetParameters(
-        merchantDisplayName: 'IntelliPark Motorist',
-        paymentIntentClientSecret: clientSecret,
-        allowsDelayedPaymentMethods: true,
-      ),
-    );
-    await Stripe.instance.presentPaymentSheet();
+    return paymentRef;
   }
 
   Future<void> _startSessionWithWallet(String plateValue) async {
@@ -192,7 +204,7 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
     } catch (_) {}
 
     if (!mounted) return null;
-    String selected = 'stripe';
+    String selected = 'ecocash';
     return showDialog<String>(
       context: context,
       builder: (context) {
@@ -206,12 +218,12 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     RadioListTile<String>(
-                      value: 'stripe',
+                      value: 'ecocash',
                       groupValue: selected,
                       isThreeLine: true,
-                      title: const Text('Stripe'),
-                      subtitle: const Text('Use card / mobile payment'),
-                      onChanged: (v) => setLocalState(() => selected = v ?? 'stripe'),
+                      title: const Text('EcoCash'),
+                      subtitle: const Text('Use EcoCash sandbox payment'),
+                      onChanged: (v) => setLocalState(() => selected = v ?? 'ecocash'),
                     ),
                     RadioListTile<String>(
                       value: 'wallet',

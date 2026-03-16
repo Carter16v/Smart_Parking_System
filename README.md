@@ -74,6 +74,23 @@ Admin UI: **http://localhost:3000**
 
 Log in with `admin@rlparking.local` / `admin123`, then use **Dashboard**, **Zones**, **Sessions**, and **Violations**.
 
+## ML guidance commands (repo root)
+
+You can train and run the guidance service from the repo root:
+
+```bash
+# Install/update Python deps used by services/guidance
+npm run ml:install
+
+# Train model from occupancy snapshots (uses DATABASE_URL)
+npm run ml:train -- --horizon-minutes 30
+
+# Run inference service on :8001
+npm run ml:serve
+```
+
+Training outputs are saved in `services/guidance/models/`.
+
 ## API endpoints (summary)
 
 | Path | Method | Auth | Description |

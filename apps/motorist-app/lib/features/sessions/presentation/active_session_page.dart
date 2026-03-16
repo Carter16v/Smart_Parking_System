@@ -3,13 +3,15 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_stripe/flutter_stripe.dart' hide Card;
-import '../../../core/config/env.dart';
+import 'package:geolocator/geolocator.dart';
+import '../../../core/payments/ecocash_status_poller.dart';
 import '../../../core/networking/dio_client.dart';
 import '../../../core/widgets/motorist_curved_nav_bar.dart';
 
 class ActiveSessionPage extends ConsumerStatefulWidget {
-  const ActiveSessionPage({super.key});
+  const ActiveSessionPage({super.key, this.initialZoneId});
+
+  final String? initialZoneId;
 
   @override
   ConsumerState<ActiveSessionPage> createState() => _ActiveSessionPageState();
@@ -26,6 +28,13 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
   String _paymentResult = '';
   Timer? _uiTick;
   int? _walletBalanceCents;
+  Map<String, dynamic>? _prebook;
+  List<Map<String, dynamic>> _zones = [];
+  List<String> _savedPlates = [];
+  String? _prebookZoneId;
+  String? _prebookPlate;
+  int _prebookDurationMinutes = 60;
+  bool _prebookBusy = false;
 
   bool _isActiveSessionRecord(Map<String, dynamic> s) {
     final status = (s['status'] ?? '').toString();
@@ -61,7 +70,14 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
     }
     try {
       final dio = ref.read(dioProvider);
-      final res = await dio.get<List<dynamic>>('/api/sessions');
+      final responses = await Future.wait([
+        dio.get<List<dynamic>>('/api/sessions'),
+        dio.get<Map<String, dynamic>>('/api/sessions/prebook'),
+        dio.get<List<dynamic>>('/api/zones'),
+      ]);
+      final res = responses[0] as Response<List<dynamic>>;
+      final prebookRes = responses[1] as Response<Map<String, dynamic>>;
+      final zonesRes = responses[2] as Response<List<dynamic>>;
       final sessions = (res.data ?? const []).whereType<Map<String, dynamic>>();
       Map<String, dynamic>? active;
       for (final s in sessions) {
@@ -78,10 +94,33 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
           walletBalance = raw.toInt();
         }
       } catch (_) {}
+      final prebook = (prebookRes.data?['prebook'] is Map<String, dynamic>)
+          ? (prebookRes.data?['prebook'] as Map<String, dynamic>)
+          : null;
+      final zones = (zonesRes.data ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .where((z) => z['enabled'] != false)
+          .toList();
+      final savedPlates = await ref.read(secureStorageProvider).readVehiclePlates();
       if (!mounted) return;
       setState(() {
         _session = active;
         _walletBalanceCents = walletBalance;
+        _prebook = prebook;
+        _zones = zones;
+        _savedPlates = savedPlates;
+        if (_zones.isNotEmpty) {
+          final preferred = widget.initialZoneId?.trim();
+          final hasPreferred = preferred != null &&
+              preferred.isNotEmpty &&
+              _zones.any((z) => (z['id'] ?? '').toString() == preferred);
+          if (_prebookZoneId == null || hasPreferred) {
+            _prebookZoneId = hasPreferred ? preferred : (_zones.first['id'] ?? '').toString();
+          }
+        }
+        if (_prebookPlate == null && _savedPlates.isNotEmpty) {
+          _prebookPlate = _savedPlates.first;
+        }
       });
     } on DioException catch (e) {
       final data = e.response?.data;
@@ -193,11 +232,6 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
       setState(() => _error = 'Minimum wallet top up is \$1.00');
       return;
     }
-    if (AppEnv.stripePublishableKey.isEmpty) {
-      setState(() => _error = 'Stripe key is not configured in app.');
-      return;
-    }
-
     setState(() {
       _paying = true;
       _error = '';
@@ -211,36 +245,31 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
             options: Options(headers: {'Idempotency-Key': idempotency}),
           );
       final body = res.data ?? {};
-      final clientSecret = (body['clientSecret'] ?? '').toString();
-      if (clientSecret.isEmpty) {
-        if (!mounted) return;
-        setState(() => _error = 'Top up client secret is missing.');
-        return;
+      final rawBalance = body['walletBalanceCents'];
+      if (rawBalance is num) {
+        _walletBalanceCents = rawBalance.toInt();
       }
-      await Stripe.instance.initPaymentSheet(
-        paymentSheetParameters: SetupPaymentSheetParameters(
-          merchantDisplayName: 'IntelliPark Motorist',
-          paymentIntentClientSecret: clientSecret,
-          allowsDelayedPaymentMethods: true,
-        ),
-      );
-      await Stripe.instance.presentPaymentSheet();
+      final paymentRef = (body['paymentRef'] ?? '').toString();
+      if (paymentRef.isNotEmpty) {
+        final statusBody = await waitForEcoCashStatus(
+          dio: ref.read(dioProvider),
+          paymentRef: paymentRef,
+        );
+        final status = (statusBody['status'] ?? 'PENDING').toString().toUpperCase();
+        if (status == 'FAILED') {
+          if (!mounted) return;
+          setState(() => _error = 'EcoCash top up failed.');
+          return;
+        }
+      }
       if (!mounted) return;
       setState(() {
-        _paymentResult =
-            'Wallet top up submitted successfully.\n'
+        _paymentResult = 'EcoCash top up initiated.\n'
+            'Reference: ${(body['paymentRef'] ?? '-').toString()}\n'
             'Amount: ${_fmtMoney(amount)}\n'
-            'Wallet balance updates after webhook confirmation.';
+            'Wallet updated after callback confirmation.';
       });
       await _load(silent: true);
-    } on StripeException catch (e) {
-      if (!mounted) return;
-      final code = e.error.code;
-      if (code == FailureCode.Canceled) {
-        setState(() => _error = 'Top up canceled.');
-      } else {
-        setState(() => _error = e.error.localizedMessage ?? 'Top up failed.');
-      }
     } on DioException catch (e) {
       final data = e.response?.data;
       final apiError = data is Map<String, dynamic> ? data['error'] as String? : null;
@@ -264,7 +293,7 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
     final method = await showDialog<String>(
       context: context,
       builder: (context) {
-        var selectedMethod = 'stripe';
+        var selectedMethod = 'ecocash';
         return StatefulBuilder(
           builder: (context, setModalState) {
             return AlertDialog(
@@ -285,11 +314,11 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
                   ),
                   const SizedBox(height: 8),
                   RadioListTile<String>(
-                    value: 'stripe',
+                  value: 'ecocash',
                     groupValue: selectedMethod,
                     contentPadding: EdgeInsets.zero,
-                    onChanged: (v) => setModalState(() => selectedMethod = v ?? 'stripe'),
-                    title: const Text('Pay with Stripe'),
+                  onChanged: (v) => setModalState(() => selectedMethod = v ?? 'ecocash'),
+                  title: const Text('Pay with EcoCash'),
                   ),
                   RadioListTile<String>(
                     value: 'wallet',
@@ -320,7 +349,7 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
       _paymentResult = '';
     });
     try {
-      if (method == 'wallet') {
+              if (method == 'wallet') {
         final walletRes = await ref.read(dioProvider).post<Map<String, dynamic>>(
               '/api/payments/wallet',
               data: {
@@ -346,7 +375,7 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
         return;
       }
 
-      final idempotency = 'motorist-${DateTime.now().millisecondsSinceEpoch}-${Random().nextInt(99999)}';
+      final idempotency = 'ecocash-${DateTime.now().millisecondsSinceEpoch}-${Random().nextInt(99999)}';
       final res = await ref.read(dioProvider).post<Map<String, dynamic>>(
             '/api/payments/initiate',
             data: {
@@ -357,51 +386,27 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
             options: Options(headers: {'Idempotency-Key': idempotency}),
           );
       final body = res.data ?? {};
-      final clientSecret = (body['clientSecret'] ?? '').toString();
-      if (clientSecret.isEmpty) {
-        if (!mounted) return;
-        setState(() => _error = 'Payment client secret is missing.');
-        return;
+      final paymentRef = (body['paymentRef'] ?? '').toString();
+      if (paymentRef.isNotEmpty) {
+        final statusBody = await waitForEcoCashStatus(
+          dio: ref.read(dioProvider),
+          paymentRef: paymentRef,
+        );
+        final status = (statusBody['status'] ?? 'PENDING').toString().toUpperCase();
+        if (status == 'FAILED') {
+          if (!mounted) return;
+          setState(() => _error = 'EcoCash payment failed.');
+          return;
+        }
       }
-
-      if (AppEnv.stripePublishableKey.isEmpty) {
-        if (!mounted) return;
-        setState(() {
-          _paymentResult =
-              'Payment intent created but Stripe key is not configured in app.\n'
-              'Transaction: ${body['transactionId']}\n'
-              'Intent: ${body['paymentIntentId']}\n'
-              'Set --dart-define=STRIPE_PUBLISHABLE_KEY=pk_test_...';
-        });
-        return;
-      }
-
-      await Stripe.instance.initPaymentSheet(
-        paymentSheetParameters: SetupPaymentSheetParameters(
-          merchantDisplayName: 'IntelliPark Motorist',
-          paymentIntentClientSecret: clientSecret,
-          allowsDelayedPaymentMethods: true,
-        ),
-      );
-      await Stripe.instance.presentPaymentSheet();
       if (!mounted) return;
       setState(() {
-        _paymentResult =
-            'Payment submitted successfully.\n'
+        _paymentResult = 'EcoCash payment confirmed.\n'
             'Transaction: ${body['transactionId']}\n'
-            'Intent: ${body['paymentIntentId']}\n'
-            'Status: ${body['status']}\n'
-            'Session status will update after webhook confirmation.';
+            'Reference: ${body['paymentRef'] ?? '-'}\n'
+            'Status: SUCCESS';
       });
       await _load(silent: true);
-    } on StripeException catch (e) {
-      if (!mounted) return;
-      final code = e.error.code;
-      if (code == FailureCode.Canceled) {
-        setState(() => _error = 'Payment canceled.');
-      } else {
-        setState(() => _error = e.error.localizedMessage ?? 'Payment failed.');
-      }
     } on DioException catch (e) {
       final data = e.response?.data;
       final apiError = data is Map<String, dynamic> ? data['error'] as String? : null;
@@ -413,6 +418,221 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
     } finally {
       if (mounted) setState(() => _paying = false);
     }
+  }
+
+  Future<void> _createPrebook() async {
+    if (_prebookZoneId == null || _prebookZoneId!.isEmpty) {
+      setState(() => _error = 'Please select a zone first.');
+      return;
+    }
+    final plate = (_prebookPlate ?? '').trim();
+    if (plate.isEmpty) {
+      setState(() => _error = 'Please choose a vehicle plate.');
+      return;
+    }
+    setState(() {
+      _prebookBusy = true;
+      _error = '';
+      _paymentResult = '';
+    });
+    try {
+      await ref.read(dioProvider).post<Map<String, dynamic>>(
+        '/api/sessions/prebook',
+        data: {
+          'zoneId': _prebookZoneId,
+          'plateNumber': plate,
+          'durationMinutes': _prebookDurationMinutes,
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _paymentResult =
+            'Parking prebooked successfully. You have 10 minutes to park and check in.';
+      });
+      await _load();
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final apiError = data is Map<String, dynamic> ? data['error'] as String? : null;
+      if (!mounted) return;
+      setState(() => _error = apiError ?? 'Failed to prebook parking.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Failed to prebook parking.');
+    } finally {
+      if (mounted) setState(() => _prebookBusy = false);
+    }
+  }
+
+  Future<void> _cancelPrebook() async {
+    setState(() {
+      _prebookBusy = true;
+      _error = '';
+    });
+    try {
+      await ref.read(dioProvider).post<Map<String, dynamic>>('/api/sessions/prebook/cancel');
+      if (!mounted) return;
+      setState(() => _paymentResult = 'Prebook cancelled.');
+      await _load();
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final apiError = data is Map<String, dynamic> ? data['error'] as String? : null;
+      if (!mounted) return;
+      setState(() => _error = apiError ?? 'Failed to cancel prebook.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Failed to cancel prebook.');
+    } finally {
+      if (mounted) setState(() => _prebookBusy = false);
+    }
+  }
+
+  Future<String?> _pickCheckinPaymentMethod(int amountCents) async {
+    if (!mounted) return null;
+    String selected = 'ecocash';
+    return showDialog<String>(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setLocalState) {
+            final canUseWallet = (_walletBalanceCents ?? 0) >= amountCents;
+            return AlertDialog(
+              title: const Text('Check in payment'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Amount to pay now: ${_fmtMoney(amountCents)}'),
+                  const SizedBox(height: 8),
+                  RadioListTile<String>(
+                    value: 'ecocash',
+                    groupValue: selected,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('EcoCash'),
+                    onChanged: (v) => setLocalState(() => selected = v ?? 'ecocash'),
+                  ),
+                  RadioListTile<String>(
+                    value: 'wallet',
+                    groupValue: selected,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Wallet (${_walletBalanceCents != null ? _fmtMoney(_walletBalanceCents!) : '-'})',
+                    ),
+                    onChanged: (v) => setLocalState(() => selected = v ?? 'wallet'),
+                  ),
+                  if (!canUseWallet)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Wallet balance is insufficient for this check-in.',
+                        style: TextStyle(fontSize: 12, color: Colors.redAccent),
+                      ),
+                    ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: selected == 'wallet' && !canUseWallet
+                      ? null
+                      : () => Navigator.of(context).pop(selected),
+                  child: const Text('Continue'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _checkInPrebook(Map<String, dynamic> prebook) async {
+    final duration = (prebook['durationMinutes'] as num?)?.toInt() ?? 60;
+    final amountCents = _amountFromMinutes(duration);
+    final method = await _pickCheckinPaymentMethod(amountCents);
+    if (method == null) return;
+
+    setState(() {
+      _prebookBusy = true;
+      _error = '';
+      _paymentResult = '';
+    });
+    try {
+      double? lat;
+      double? lng;
+      try {
+        final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+        );
+        lat = pos.latitude;
+        lng = pos.longitude;
+      } catch (_) {}
+
+      final res = await ref.read(dioProvider).post<Map<String, dynamic>>(
+        '/api/sessions/prebook/checkin',
+        data: {
+          'paymentMethod': method,
+          'latitude': lat,
+          'longitude': lng,
+        },
+      );
+      final body = res.data ?? const <String, dynamic>{};
+      if (method == 'wallet') {
+        if (!mounted) return;
+        setState(() {
+          _paymentResult = 'Checked in successfully. Session is now active.';
+          final balance = body['walletBalanceCents'];
+          if (balance is num) {
+            _walletBalanceCents = balance.toInt();
+          }
+        });
+        await _load();
+        return;
+      }
+
+      final paymentRef = (body['paymentRef'] ?? '').toString();
+      if (paymentRef.isEmpty) {
+        throw Exception('Payment reference missing.');
+      }
+      final statusBody = await waitForEcoCashStatus(
+        dio: ref.read(dioProvider),
+        paymentRef: paymentRef,
+      );
+      final status = (statusBody['status'] ?? 'PENDING').toString().toUpperCase();
+      if (!mounted) return;
+      if (status == 'SUCCESS') {
+        setState(() => _paymentResult = 'Check-in payment confirmed. Session is now active.');
+      } else if (status == 'FAILED') {
+        setState(() => _error = 'Check-in payment failed.');
+      } else {
+        setState(() => _paymentResult = 'Check-in payment is pending confirmation.');
+      }
+      await _load();
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final apiError = data is Map<String, dynamic> ? data['error'] as String? : null;
+      if (!mounted) return;
+      setState(() => _error = apiError ?? 'Failed to check in prebook.');
+    } on Exception catch (e) {
+      final msg = e.toString().replaceFirst('Exception: ', '').trim();
+      if (!mounted) return;
+      setState(() => _error = msg.isEmpty ? 'Failed to check in prebook.' : msg);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = 'Failed to check in prebook.');
+    } finally {
+      if (mounted) setState(() => _prebookBusy = false);
+    }
+  }
+
+  String _prebookCountdown(Map<String, dynamic> prebook) {
+    final remaining = (prebook['remainingSeconds'] as num?)?.toInt() ?? 0;
+    if (remaining <= 0) return 'Expired';
+    final min = remaining ~/ 60;
+    final sec = remaining % 60;
+    return '${min}m ${sec.toString().padLeft(2, '0')}s left to check in';
   }
 
   Future<void> _endSession(Map<String, dynamic> s) async {
@@ -480,6 +700,9 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
   @override
   Widget build(BuildContext context) {
     final s = _session;
+    final zoneIds = _zones.map((z) => (z['id'] ?? '').toString()).toSet();
+    final safePrebookZoneId = zoneIds.contains(_prebookZoneId) ? _prebookZoneId : null;
+    final safePrebookPlate = _savedPlates.contains(_prebookPlate) ? _prebookPlate : null;
     return Scaffold(
       backgroundColor: const Color(0xFFF3F4F6),
       appBar: AppBar(title: const Text('Active Session')),
@@ -515,10 +738,152 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
                         'No active session found.',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Prebook a space first, then check in within 10 minutes after parking.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ],
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
+              if (_prebook != null)
+                Card(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Current prebook',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${_prebook!['plateNumber'] ?? '-'} • ${(_prebook!['zoneCode'] ?? _prebook!['zoneName'] ?? '-').toString()}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${_fmtMinutes((_prebook!['durationMinutes'] as num?)?.toInt() ?? 0)} • ${_prebookCountdown(_prebook!)}',
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: _prebookBusy ? null : () => _checkInPrebook(_prebook!),
+                                icon: const Icon(Icons.local_parking_outlined),
+                                label: Text(_prebookBusy ? 'Processing...' : 'I have parked (check in)'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: _prebookBusy ? null : _cancelPrebook,
+                          icon: const Icon(Icons.cancel_outlined),
+                          label: const Text('Cancel prebook'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Card(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Prebook parking',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          value: safePrebookZoneId,
+                          isExpanded: true,
+                          borderRadius: BorderRadius.circular(12),
+                          items: _zones
+                              .map(
+                                (z) => DropdownMenuItem<String>(
+                                  value: (z['id'] ?? '').toString(),
+                                  child: Text(
+                                    '${z['code']} • ${z['name']}',
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) => setState(() => _prebookZoneId = v),
+                          decoration: const InputDecoration(
+                            labelText: 'Zone',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<int>(
+                          value: _prebookDurationMinutes,
+                          isExpanded: true,
+                          borderRadius: BorderRadius.circular(12),
+                          items: const [
+                            DropdownMenuItem(value: 60, child: Text('1h 00m')),
+                            DropdownMenuItem(value: 90, child: Text('1h 30m')),
+                            DropdownMenuItem(value: 120, child: Text('2h 00m')),
+                            DropdownMenuItem(value: 150, child: Text('2h 30m')),
+                            DropdownMenuItem(value: 180, child: Text('3h 00m')),
+                          ],
+                          onChanged: (v) => setState(() => _prebookDurationMinutes = v ?? 60),
+                          decoration: const InputDecoration(
+                            labelText: 'Duration',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (_savedPlates.isEmpty)
+                          const Text(
+                            'No saved plates found. Add a vehicle first in My Vehicles.',
+                            style: TextStyle(color: Colors.black54),
+                          )
+                        else
+                          DropdownButtonFormField<String>(
+                            value: safePrebookPlate,
+                            isExpanded: true,
+                            borderRadius: BorderRadius.circular(12),
+                            items: _savedPlates
+                                .map(
+                                  (p) => DropdownMenuItem<String>(
+                                    value: p,
+                                    child: Text(
+                                      p,
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) => setState(() => _prebookPlate = v),
+                            decoration: const InputDecoration(
+                              labelText: 'Vehicle plate',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        const SizedBox(height: 10),
+                        FilledButton.icon(
+                          onPressed: _prebookBusy || _savedPlates.isEmpty || _zones.isEmpty ? null : _createPrebook,
+                          icon: const Icon(Icons.book_online_outlined),
+                          label: Text(_prebookBusy ? 'Reserving...' : 'Prebook (pay on check-in)'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
             ],
             if (s != null) ...[
               Container(

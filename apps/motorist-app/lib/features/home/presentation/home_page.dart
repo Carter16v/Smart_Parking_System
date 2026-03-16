@@ -34,6 +34,8 @@ class _HomePageState extends ConsumerState<HomePage> {
   String? _fiveMinAlertSessionId;
   String? _expiredAlertSessionId;
   String? _lastViolationAlertId;
+  String? _lastPrebookNoticeId;
+  String? _lastWalletTopupNoticeId;
   DateTime? _lastNearbyAlertAt;
   String? _lastNearbyAlertZoneId;
   final PageController _bannerController = PageController(viewportFraction: 0.94);
@@ -98,6 +100,8 @@ class _HomePageState extends ConsumerState<HomePage> {
     _checkTimeBasedSessionAlerts(data.activeSession);
     _checkNearbyOpenParkingAlert(data);
     await _checkMarshalNonPaymentAlert();
+    await _checkPrebookReleaseAlert();
+    await _checkWalletTopupReviewAlert();
   }
 
   void _configureBannerRotation(int count) {
@@ -234,6 +238,81 @@ class _HomePageState extends ConsumerState<HomePage> {
         title: 'Non-payment notice',
         body: 'A marshal logged a non-payment parking violation on your account.',
       );
+    } catch (_) {
+      // Silent fail; alerts should not block dashboard.
+    }
+  }
+
+  Future<void> _checkPrebookReleaseAlert() async {
+    if (!mounted) return;
+    try {
+      final res = await ref.read(dioProvider).get<List<dynamic>>('/api/notifications/me?unread=true');
+      final rows = (res.data ?? const []).whereType<Map<String, dynamic>>().toList();
+      if (rows.isEmpty) return;
+      final latest = rows.firstWhere(
+        (row) => (row['type'] ?? '').toString().toUpperCase() == 'PREBOOK_EXPIRED',
+        orElse: () => const <String, dynamic>{},
+      );
+      if (latest.isEmpty) return;
+      final id = (latest['id'] ?? '').toString();
+      if (id.isEmpty || id == _lastPrebookNoticeId) return;
+      _lastPrebookNoticeId = id;
+      final details = (latest['details'] ?? '').toString().trim();
+      _showAlertSnack(
+        details.isNotEmpty
+            ? details
+            : 'Your prebooked parking expired and the space was released.',
+        actionLabel: 'Prebook again',
+        onAction: () => context.push('/session/active'),
+      );
+      LocalNotificationsService.showAlert(
+        id: 505,
+        title: 'Prebook expired',
+        body: 'Your reserved parking space was released. Please prebook again.',
+      );
+      await ref.read(dioProvider).patch<Map<String, dynamic>>('/api/notifications/$id/read');
+    } catch (_) {
+      // Silent fail; alerts should not block dashboard.
+    }
+  }
+
+  Future<void> _checkWalletTopupReviewAlert() async {
+    if (!mounted) return;
+    try {
+      final res = await ref.read(dioProvider).get<List<dynamic>>('/api/notifications/me?unread=true');
+      final rows = (res.data ?? const []).whereType<Map<String, dynamic>>().toList();
+      if (rows.isEmpty) return;
+      final latest = rows.firstWhere(
+        (row) {
+          final type = (row['type'] ?? '').toString().toUpperCase();
+          return type == 'WALLET_TOPUP_APPROVED' || type == 'WALLET_TOPUP_REJECTED';
+        },
+        orElse: () => const <String, dynamic>{},
+      );
+      if (latest.isEmpty) return;
+      final id = (latest['id'] ?? '').toString();
+      if (id.isEmpty || id == _lastWalletTopupNoticeId) return;
+      _lastWalletTopupNoticeId = id;
+      final type = (latest['type'] ?? '').toString().toUpperCase();
+      final details = (latest['details'] ?? '').toString().trim();
+      final isApproved = type == 'WALLET_TOPUP_APPROVED';
+      _showAlertSnack(
+        details.isNotEmpty
+            ? details
+            : (isApproved
+                ? 'Your wallet POP top-up was approved and credited.'
+                : 'Your wallet POP top-up was rejected.'),
+        actionLabel: 'Open wallet',
+        onAction: () => context.push('/wallet'),
+      );
+      LocalNotificationsService.showAlert(
+        id: isApproved ? 506 : 507,
+        title: isApproved ? 'Top-up approved' : 'Top-up rejected',
+        body: isApproved
+            ? 'Your wallet has been credited after POP approval.'
+            : 'Your POP top-up request was rejected. Open wallet for details.',
+      );
+      await ref.read(dioProvider).patch<Map<String, dynamic>>('/api/notifications/$id/read');
     } catch (_) {
       // Silent fail; alerts should not block dashboard.
     }
@@ -480,125 +559,125 @@ class _HomePageState extends ConsumerState<HomePage> {
                 ],
               ),
             ),
-            if (banners.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 160,
-                child: PageView.builder(
-                  controller: _bannerController,
-                  itemCount: banners.length,
-                  onPageChanged: (index) => setState(() => _bannerIndex = index),
-                  itemBuilder: (context, index) {
-                    final b = banners[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: GestureDetector(
-                        onTap: () => _openBannerLink(b),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            color: Colors.white,
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x12000000),
-                                blurRadius: 14,
-                                offset: Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Image.network(
-                                b.imageUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Center(
-                                  child: Icon(Icons.broken_image_outlined, color: Colors.grey),
-                                ),
-                              ),
-                              if ((b.title ?? '').trim().isNotEmpty)
-                                Align(
-                                  alignment: Alignment.bottomLeft,
-                                  child: Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                    color: Colors.black.withValues(alpha: 0.45),
-                                    child: Text(
-                                      b.title!,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                  banners.length,
-                  (i) => AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: _bannerIndex == i ? 18 : 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: _bannerIndex == i ? Colors.black87 : Colors.black26,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            if (topUpWarning != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: topUpWarning['urgent'] == true
-                      ? const Color(0xFFFFF1F2)
-                      : const Color(0xFFFFFBEB),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: topUpWarning['urgent'] == true
-                        ? const Color(0xFFFCA5A5)
-                        : const Color(0xFFFDE68A),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      topUpWarning['urgent'] == true
-                          ? Icons.warning_amber_rounded
-                          : Icons.notifications_active_outlined,
-                      color: topUpWarning['urgent'] == true ? Colors.red : Colors.orange,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        (topUpWarning['message'] ?? '').toString(),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => context.push('/session/active'),
-                      child: const Text('Top up'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            // if (banners.isNotEmpty) ...[
+            //   const SizedBox(height: 12),
+            //   SizedBox(
+            //     height: 160,
+            //     child: PageView.builder(
+            //       controller: _bannerController,
+            //       itemCount: banners.length,
+            //       onPageChanged: (index) => setState(() => _bannerIndex = index),
+            //       itemBuilder: (context, index) {
+            //         final b = banners[index];
+            //         return Padding(
+            //           padding: const EdgeInsets.only(right: 10),
+            //           child: GestureDetector(
+            //             onTap: () => _openBannerLink(b),
+            //             child: Container(
+            //               decoration: BoxDecoration(
+            //                 borderRadius: BorderRadius.circular(16),
+            //                 color: Colors.white,
+            //                 boxShadow: const [
+            //                   BoxShadow(
+            //                     color: Color(0x12000000),
+            //                     blurRadius: 14,
+            //                     offset: Offset(0, 6),
+            //                   ),
+            //                 ],
+            //               ),
+            //               clipBehavior: Clip.antiAlias,
+            //               child: Stack(
+            //                 fit: StackFit.expand,
+            //                 children: [
+            //                   Image.network(
+            //                     b.imageUrl,
+            //                     fit: BoxFit.cover,
+            //                     errorBuilder: (_, __, ___) => const Center(
+            //                       child: Icon(Icons.broken_image_outlined, color: Colors.grey),
+            //                     ),
+            //                   ),
+            //                   if ((b.title ?? '').trim().isNotEmpty)
+            //                     Align(
+            //                       alignment: Alignment.bottomLeft,
+            //                       child: Container(
+            //                         width: double.infinity,
+            //                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            //                         color: Colors.black.withValues(alpha: 0.45),
+            //                         child: Text(
+            //                           b.title!,
+            //                           style: const TextStyle(
+            //                             color: Colors.white,
+            //                             fontWeight: FontWeight.w700,
+            //                           ),
+            //                           maxLines: 1,
+            //                           overflow: TextOverflow.ellipsis,
+            //                         ),
+            //                       ),
+            //                     ),
+            //                 ],
+            //               ),
+            //             ),
+            //           ),
+            //         );
+            //       },
+            //     ),
+            //   ),
+            //   const SizedBox(height: 8),
+            //   Row(
+            //     mainAxisAlignment: MainAxisAlignment.center,
+            //     children: List.generate(
+            //       banners.length,
+            //       (i) => AnimatedContainer(
+            //         duration: const Duration(milliseconds: 220),
+            //         margin: const EdgeInsets.symmetric(horizontal: 3),
+            //         width: _bannerIndex == i ? 18 : 7,
+            //         height: 7,
+            //         decoration: BoxDecoration(
+            //           color: _bannerIndex == i ? Colors.black87 : Colors.black26,
+            //           borderRadius: BorderRadius.circular(999),
+            //         ),
+            //       ),
+            //     ),
+            //   ),
+            // ],
+            // if (topUpWarning != null) ...[
+            //   const SizedBox(height: 12),
+            //   Container(
+            //     padding: const EdgeInsets.all(14),
+            //     decoration: BoxDecoration(
+            //       color: topUpWarning['urgent'] == true
+            //           ? const Color(0xFFFFF1F2)
+            //           : const Color(0xFFFFFBEB),
+            //       borderRadius: BorderRadius.circular(14),
+            //       border: Border.all(
+            //         color: topUpWarning['urgent'] == true
+            //             ? const Color(0xFFFCA5A5)
+            //             : const Color(0xFFFDE68A),
+            //       ),
+            //     ),
+            //     child: Row(
+            //       children: [
+            //         Icon(
+            //           topUpWarning['urgent'] == true
+            //               ? Icons.warning_amber_rounded
+            //               : Icons.notifications_active_outlined,
+            //           color: topUpWarning['urgent'] == true ? Colors.red : Colors.orange,
+            //         ),
+            //         const SizedBox(width: 10),
+            //         Expanded(
+            //           child: Text(
+            //             (topUpWarning['message'] ?? '').toString(),
+            //             style: const TextStyle(fontWeight: FontWeight.w600),
+            //           ),
+            //         ),
+            //         TextButton(
+            //           onPressed: () => context.push('/session/active'),
+            //           child: const Text('Top up'),
+            //         ),
+            //       ],
+            //     ),
+            //   ),
+            // ],
             const SizedBox(height: 12),
             Text(
               'Quick Actions',
@@ -648,6 +727,12 @@ class _HomePageState extends ConsumerState<HomePage> {
                   title: 'Zone Map',
                   subtitle: 'View nearby zones',
                   onTap: () => context.push('/zones/map'),
+                ),
+                _actionCard(
+                  icon: Icons.local_parking_outlined,
+                  title: 'Free Bays',
+                  subtitle: 'See available spaces',
+                  onTap: () => context.push('/zones/free-bays'),
                 ),
               ],
             ),

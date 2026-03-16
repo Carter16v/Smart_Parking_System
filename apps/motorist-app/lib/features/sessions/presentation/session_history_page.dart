@@ -2,8 +2,7 @@ import 'package:dio/dio.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_stripe/flutter_stripe.dart' hide Card;
-import '../../../core/config/env.dart';
+import '../../../core/payments/ecocash_status_poller.dart';
 import '../../../core/networking/dio_client.dart';
 import '../../../core/widgets/motorist_curved_nav_bar.dart';
 
@@ -99,7 +98,7 @@ class _SessionHistoryPageState extends ConsumerState<SessionHistoryPage> {
     final method = await showDialog<String>(
       context: context,
       builder: (context) {
-        var selectedMethod = 'stripe';
+        var selectedMethod = 'ecocash';
         return StatefulBuilder(
           builder: (context, setModalState) => AlertDialog(
             title: const Text('Clear outstanding'),
@@ -119,11 +118,11 @@ class _SessionHistoryPageState extends ConsumerState<SessionHistoryPage> {
                 ),
                 const SizedBox(height: 8),
                 RadioListTile<String>(
-                  value: 'stripe',
+                  value: 'ecocash',
                   groupValue: selectedMethod,
                   contentPadding: EdgeInsets.zero,
-                  onChanged: (v) => setModalState(() => selectedMethod = v ?? 'stripe'),
-                  title: const Text('Pay with Stripe'),
+                  onChanged: (v) => setModalState(() => selectedMethod = v ?? 'ecocash'),
+                  title: const Text('Pay with EcoCash'),
                 ),
                 RadioListTile<String>(
                   value: 'wallet',
@@ -185,28 +184,26 @@ class _SessionHistoryPageState extends ConsumerState<SessionHistoryPage> {
             options: Options(headers: {'Idempotency-Key': idempotency}),
           );
       final body = res.data ?? {};
-      final clientSecret = (body['clientSecret'] ?? '').toString();
-      if (clientSecret.isEmpty) {
-        if (!mounted) return;
-        setState(() => _error = 'Payment client secret is missing.');
-        return;
+      final paymentRef = (body['paymentRef'] ?? '').toString();
+      if (paymentRef.isNotEmpty) {
+        final statusBody = await waitForEcoCashStatus(
+          dio: ref.read(dioProvider),
+          paymentRef: paymentRef,
+        );
+        final status = (statusBody['status'] ?? 'PENDING').toString().toUpperCase();
+        if (status == 'FAILED') {
+          if (!mounted) return;
+          setState(() => _error = 'EcoCash payment failed.');
+          return;
+        }
       }
-      if (AppEnv.stripePublishableKey.isEmpty) {
-        if (!mounted) return;
-        setState(() => _error = 'Stripe key is not configured in app.');
-        return;
-      }
-      await Stripe.instance.initPaymentSheet(
-        paymentSheetParameters: SetupPaymentSheetParameters(
-          merchantDisplayName: 'IntelliPark Motorist',
-          paymentIntentClientSecret: clientSecret,
-          allowsDelayedPaymentMethods: true,
-        ),
-      );
-      await Stripe.instance.presentPaymentSheet();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Payment submitted. Session will refresh after webhook confirmation.')),
+        SnackBar(
+          content: Text(
+            'EcoCash payment confirmed. Ref: ${(body['paymentRef'] ?? '-').toString()}',
+          ),
+        ),
       );
       await _load();
     } on DioException catch (e) {
@@ -214,14 +211,6 @@ class _SessionHistoryPageState extends ConsumerState<SessionHistoryPage> {
       final apiError = data is Map<String, dynamic> ? data['error'] as String? : null;
       if (!mounted) return;
       setState(() => _error = apiError ?? 'Failed to process payment.');
-    } on StripeException catch (e) {
-      if (!mounted) return;
-      final code = e.error.code;
-      if (code == FailureCode.Canceled) {
-        setState(() => _error = 'Payment canceled.');
-      } else {
-        setState(() => _error = e.error.localizedMessage ?? 'Payment failed.');
-      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Failed to process payment.');

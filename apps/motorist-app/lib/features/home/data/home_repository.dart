@@ -7,6 +7,8 @@ class GuidanceZone {
     required this.zoneId,
     required this.code,
     required this.name,
+    required this.capacity,
+    required this.activeSessions,
     required this.occupancyPercent,
     required this.availability,
     required this.demandClass,
@@ -22,6 +24,8 @@ class GuidanceZone {
   final String zoneId;
   final String code;
   final String name;
+  final int? capacity;
+  final int? activeSessions;
   final int occupancyPercent;
   final String availability;
   final String demandClass;
@@ -38,6 +42,8 @@ class GuidanceZone {
       zoneId: (json['zoneId'] ?? '').toString(),
       code: (json['code'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
+      capacity: json['capacity'] is num ? (json['capacity'] as num).toInt() : null,
+      activeSessions: json['activeSessions'] is num ? (json['activeSessions'] as num).toInt() : null,
       occupancyPercent: (json['occupancyPercent'] ?? 0) as int,
       availability: (json['availability'] ?? 'Unknown').toString(),
       demandClass: (json['demandClass'] ?? 'low').toString(),

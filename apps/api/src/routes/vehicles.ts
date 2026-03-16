@@ -15,6 +15,24 @@ const upsertVehicleBody = z.object({
   color: z.string().min(1).max(50),
   year: z.number().int().min(1900).max(2100).optional().nullable(),
   vehicleType: z.enum(["SEDAN", "SUV", "TRUCK", "BUS", "MOTORCYCLE"]),
+  userId: z.string().min(1).optional(),
+  complianceScore: z.number().int().min(0).max(100).optional(),
+  riskLevel: z.enum(["LOW", "MEDIUM", "HIGH"]).optional(),
+  averageParkingDuration: z.number().int().min(0).optional().nullable(),
+  overstayFrequency: z.number().min(0).max(1).optional().nullable(),
+  paymentReliability: z.number().min(0).max(1).optional().nullable(),
+  repeatOffenderFlag: z.boolean().optional(),
+  totalRevenueCents: z.number().int().min(0).optional(),
+  outstandingBalanceCents: z.number().int().min(0).optional(),
+  totalFinesCents: z.number().int().min(0).optional(),
+  lastPaymentAt: z.string().datetime().optional().nullable(),
+  deviceLastUsed: z.string().max(100).optional().nullable(),
+  lastLoginAt: z.string().datetime().optional().nullable(),
+  favoriteZoneId: z.string().min(1).optional().nullable(),
+  plateRecognitionImage: z.string().max(500).optional().nullable(),
+  insuranceVerified: z.boolean().optional(),
+  pricingTier: z.string().max(50).optional().nullable(),
+  corporateFleetId: z.string().max(100).optional().nullable(),
 });
 
 /**
@@ -92,6 +110,7 @@ vehiclesRouter.post("/", adminOrMotorist, async (req, res) => {
     return;
   }
   const data = parsed.data;
+  const isAdmin = user.role?.code === "ADMIN";
   const plateNumber = normalizePlate(data.plateNumber);
   if (!isValidPlate(plateNumber)) {
     res.status(400).json({ error: "Invalid plate number format" });
@@ -102,15 +121,72 @@ vehiclesRouter.post("/", adminOrMotorist, async (req, res) => {
     res.status(409).json({ error: "Vehicle with this plate already exists" });
     return;
   }
+  let targetUserId = user.id;
+  if (isAdmin && data.userId) {
+    const owner = await prisma.user.findUnique({
+      where: { id: data.userId },
+      select: { id: true },
+    });
+    if (!owner) {
+      res.status(400).json({ error: "Selected owner user not found" });
+      return;
+    }
+    targetUserId = owner.id;
+  }
+
+  let favoriteZoneId: string | null | undefined = undefined;
+  if (isAdmin && data.favoriteZoneId !== undefined) {
+    if (!data.favoriteZoneId) {
+      favoriteZoneId = null;
+    } else {
+      const zone = await prisma.zone.findUnique({
+        where: { id: data.favoriteZoneId },
+        select: { id: true },
+      });
+      if (!zone) {
+        res.status(400).json({ error: "Selected favorite zone not found" });
+        return;
+      }
+      favoriteZoneId = zone.id;
+    }
+  }
+
   const vehicle = await prisma.vehicle.create({
     data: {
-      userId: user.id,
+      userId: targetUserId,
       plateNumber,
       make: data.make.trim(),
       model: data.model.trim(),
       color: data.color.trim(),
       year: data.year ?? null,
       vehicleType: data.vehicleType,
+      complianceScore: isAdmin && data.complianceScore !== undefined ? data.complianceScore : undefined,
+      riskLevel: isAdmin && data.riskLevel !== undefined ? data.riskLevel : undefined,
+      averageParkingDuration:
+        isAdmin && data.averageParkingDuration !== undefined ? data.averageParkingDuration : undefined,
+      overstayFrequency: isAdmin && data.overstayFrequency !== undefined ? data.overstayFrequency : undefined,
+      paymentReliability:
+        isAdmin && data.paymentReliability !== undefined ? data.paymentReliability : undefined,
+      repeatOffenderFlag:
+        isAdmin && data.repeatOffenderFlag !== undefined ? data.repeatOffenderFlag : undefined,
+      totalRevenueCents:
+        isAdmin && data.totalRevenueCents !== undefined ? data.totalRevenueCents : undefined,
+      outstandingBalanceCents:
+        isAdmin && data.outstandingBalanceCents !== undefined ? data.outstandingBalanceCents : undefined,
+      totalFinesCents: isAdmin && data.totalFinesCents !== undefined ? data.totalFinesCents : undefined,
+      lastPaymentAt:
+        isAdmin && data.lastPaymentAt !== undefined ? (data.lastPaymentAt ? new Date(data.lastPaymentAt) : null) : undefined,
+      deviceLastUsed: isAdmin && data.deviceLastUsed !== undefined ? data.deviceLastUsed : undefined,
+      lastLoginAt:
+        isAdmin && data.lastLoginAt !== undefined ? (data.lastLoginAt ? new Date(data.lastLoginAt) : null) : undefined,
+      favoriteZoneId: isAdmin ? favoriteZoneId : undefined,
+      plateRecognitionImage:
+        isAdmin && data.plateRecognitionImage !== undefined ? data.plateRecognitionImage : undefined,
+      insuranceVerified:
+        isAdmin && data.insuranceVerified !== undefined ? data.insuranceVerified : undefined,
+      pricingTier: isAdmin && data.pricingTier !== undefined ? data.pricingTier : undefined,
+      corporateFleetId:
+        isAdmin && data.corporateFleetId !== undefined ? data.corporateFleetId : undefined,
     },
     select: {
       id: true,
@@ -152,6 +228,7 @@ vehiclesRouter.patch("/:id", adminOrMotorist, async (req, res) => {
     return;
   }
   const data = parsed.data;
+  const isAdmin = user.role?.code === "ADMIN";
   const plateNumber = normalizePlate(data.plateNumber);
   if (!isValidPlate(plateNumber)) {
     res.status(400).json({ error: "Invalid plate number format" });
@@ -165,15 +242,73 @@ vehiclesRouter.patch("/:id", adminOrMotorist, async (req, res) => {
     res.status(409).json({ error: "Vehicle with this plate already exists" });
     return;
   }
+  let favoriteZoneId: string | null | undefined = undefined;
+  if (isAdmin && data.favoriteZoneId !== undefined) {
+    if (!data.favoriteZoneId) {
+      favoriteZoneId = null;
+    } else {
+      const zone = await prisma.zone.findUnique({
+        where: { id: data.favoriteZoneId },
+        select: { id: true },
+      });
+      if (!zone) {
+        res.status(400).json({ error: "Selected favorite zone not found" });
+        return;
+      }
+      favoriteZoneId = zone.id;
+    }
+  }
+
+  let targetUserId: string | undefined = undefined;
+  if (isAdmin && data.userId) {
+    const owner = await prisma.user.findUnique({
+      where: { id: data.userId },
+      select: { id: true },
+    });
+    if (!owner) {
+      res.status(400).json({ error: "Selected owner user not found" });
+      return;
+    }
+    targetUserId = owner.id;
+  }
+
   const updated = await prisma.vehicle.update({
     where: { id: current.id },
     data: {
+      userId: targetUserId,
       plateNumber,
       make: data.make.trim(),
       model: data.model.trim(),
       color: data.color.trim(),
       year: data.year ?? null,
       vehicleType: data.vehicleType,
+      complianceScore: isAdmin && data.complianceScore !== undefined ? data.complianceScore : undefined,
+      riskLevel: isAdmin && data.riskLevel !== undefined ? data.riskLevel : undefined,
+      averageParkingDuration:
+        isAdmin && data.averageParkingDuration !== undefined ? data.averageParkingDuration : undefined,
+      overstayFrequency: isAdmin && data.overstayFrequency !== undefined ? data.overstayFrequency : undefined,
+      paymentReliability:
+        isAdmin && data.paymentReliability !== undefined ? data.paymentReliability : undefined,
+      repeatOffenderFlag:
+        isAdmin && data.repeatOffenderFlag !== undefined ? data.repeatOffenderFlag : undefined,
+      totalRevenueCents:
+        isAdmin && data.totalRevenueCents !== undefined ? data.totalRevenueCents : undefined,
+      outstandingBalanceCents:
+        isAdmin && data.outstandingBalanceCents !== undefined ? data.outstandingBalanceCents : undefined,
+      totalFinesCents: isAdmin && data.totalFinesCents !== undefined ? data.totalFinesCents : undefined,
+      lastPaymentAt:
+        isAdmin && data.lastPaymentAt !== undefined ? (data.lastPaymentAt ? new Date(data.lastPaymentAt) : null) : undefined,
+      deviceLastUsed: isAdmin && data.deviceLastUsed !== undefined ? data.deviceLastUsed : undefined,
+      lastLoginAt:
+        isAdmin && data.lastLoginAt !== undefined ? (data.lastLoginAt ? new Date(data.lastLoginAt) : null) : undefined,
+      favoriteZoneId: isAdmin ? favoriteZoneId : undefined,
+      plateRecognitionImage:
+        isAdmin && data.plateRecognitionImage !== undefined ? data.plateRecognitionImage : undefined,
+      insuranceVerified:
+        isAdmin && data.insuranceVerified !== undefined ? data.insuranceVerified : undefined,
+      pricingTier: isAdmin && data.pricingTier !== undefined ? data.pricingTier : undefined,
+      corporateFleetId:
+        isAdmin && data.corporateFleetId !== undefined ? data.corporateFleetId : undefined,
     },
     select: {
       id: true,

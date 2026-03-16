@@ -369,6 +369,7 @@ export interface GuidanceResponse {
     approach: string;
     trendWindowMinutes: number;
     modelVersion: string;
+    predictionSource?: "ml" | "heuristic" | string;
     config: {
       demandWeighting: number;
       predictionThreshold: number;
@@ -451,6 +452,28 @@ export interface BannerAd {
 export interface TransactionsResponse {
   transactions: TransactionRecord[];
   total: number;
+}
+
+export interface WalletTopUpRequest {
+  id: string;
+  requestId: string;
+  userId: string;
+  user?: {
+    id: string;
+    email: string;
+    name: string | null;
+  } | null;
+  amountCents: number;
+  paidAt: string;
+  paymentMethod: string;
+  reference: string | null;
+  notes: string | null;
+  popUrl: string;
+  status: "PENDING" | "APPROVED" | "REJECTED" | string;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  reviewNote: string | null;
+  createdAt: string;
 }
 
 export interface RevenueByZoneRow {

@@ -1,5 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
+import multer from "multer";
+import path from "node:path";
+import fs from "node:fs";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { auditLog, getClientIp } from "../lib/audit.js";
@@ -10,6 +13,27 @@ const adminOrMarshal = requireAuth(["ADMIN", "MARSHAL"]);
 const marshalOnly = requireAuth(["ADMIN", "MARSHAL"]);
 const adminOnly = requireAuth(["ADMIN"]);
 const motoristOnly = requireAuth(["MOTORIST"]);
+const uploadDir = path.resolve(process.cwd(), "uploads", "violations");
+fs.mkdirSync(uploadDir, { recursive: true });
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, uploadDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || "").toLowerCase();
+      const safeExt = ext && ext.length <= 8 ? ext : ".jpg";
+      cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 10)}${safeExt}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (!file.mimetype.startsWith("image/")) {
+      cb(new Error("Only image uploads are allowed"));
+      return;
+    }
+    cb(null, true);
+  },
+});
 
 const VIOLATION_TYPES = ["No Payment", "Overstay", "Wrong Zone"] as const;
 const VIOLATION_STATUSES = ["OPEN", "REVIEWED", "APPROVED", "PAID", "ESCALATED"] as const;
@@ -149,6 +173,20 @@ violationsRouter.patch("/:id", adminOrMarshal, async (req, res) => {
 
 violationsRouter.get("/types", adminOrMarshal, (_req, res) => {
   res.json(VIOLATION_TYPES);
+});
+
+violationsRouter.post("/upload-photo", marshalOnly, upload.single("file"), async (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ error: "Missing file" });
+    return;
+  }
+  const relativeUrl = `/uploads/violations/${req.file.filename}`;
+  const absoluteUrl = `${req.protocol}://${req.get("host")}${relativeUrl}`;
+  res.status(201).json({
+    filename: req.file.filename,
+    relativeUrl,
+    photoUrl: absoluteUrl,
+  });
 });
 
 violationsRouter.get("/me", motoristOnly, async (req, res) => {
