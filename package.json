@@ -1,0 +1,9 @@
+{
+  "name": "rl-parking-monorepo",
+  "private": true,
+  "scripts": {
+    "ml:install": "python3 -m pip install -r services/guidance/requirements.txt",
+    "ml:train": "python3 services/guidance/train.py",
+    "ml:serve": "python3 -m uvicorn services.guidance.app:app --host 0.0.0.0 --port 8001 --reload"
+  }
+}
