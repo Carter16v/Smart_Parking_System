@@ -35,9 +35,9 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="auth-page">
+    <div className="auth-page auth-page-animate">
       <div className="auth-shell login-shell">
-        <section className="welcome-panel">
+        <section className="welcome-panel auth-enter auth-enter-delay-1">
           <div className="welcome-pill">Smart Parking Operations</div>
           <h1>Welcome to RL Parking Control</h1>
           <p className="welcome-subtitle">
@@ -59,7 +59,7 @@ export default function LoginPage() {
           </div>
         </section>
 
-        <div className="auth-card login-card">
+        <div className="auth-card login-card auth-enter auth-enter-delay-2">
           <div className="auth-brand">
             <div className="logo">RL <span>Parking</span></div>
           </div>
@@ -81,9 +81,10 @@ export default function LoginPage() {
             </div>
             <div className="form-group">
               <label htmlFor="login-password">Password</label>
-              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <div className="password-field">
                 <input
                   id="login-password"
+                  className="password-input"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -93,9 +94,10 @@ export default function LoginPage() {
                 />
                 <button
                   type="button"
-                  className="btn-secondary"
+                  className="password-toggle-btn"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
                 >
                   {showPassword ? "Hide" : "Show"}
                 </button>
@@ -111,7 +113,7 @@ export default function LoginPage() {
             </button>
           </form>
           <p className="auth-links">
-            Don&apos;t have an account? <Link href="/register">Create account</Link>
+            Need an account? Contact your system administrator.
           </p>
         </div>
       </div>

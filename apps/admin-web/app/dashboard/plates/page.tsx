@@ -21,6 +21,26 @@ const tdStyle: React.CSSProperties = {
   borderBottom: "1px solid var(--border)",
 };
 
+const filterFieldStyle: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.5rem",
+  flex: "1 1 220px",
+  minWidth: "200px",
+};
+
+const filterControlStyle: React.CSSProperties = {
+  height: "40px",
+  padding: "0.5rem 0.75rem",
+  border: "1px solid var(--border)",
+  borderRadius: "8px",
+  background: "white",
+  color: "var(--text)",
+  fontSize: "0.9375rem",
+  width: "100%",
+  boxSizing: "border-box",
+};
+
 function statusColor(status: string | null): string {
   if (!status) return "var(--text-muted)";
   const colors: Record<string, string> = {
@@ -235,10 +255,10 @@ export default function PlatesPage() {
             display: "flex",
             flexWrap: "wrap",
             gap: "1rem",
-            alignItems: "center",
+            alignItems: "flex-end",
           }}
         >
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+          <div style={filterFieldStyle}>
             <label style={{ fontSize: "0.875rem", color: "var(--text-secondary)", fontWeight: 500 }}>
               Search Plate
             </label>
@@ -247,34 +267,18 @@ export default function PlatesPage() {
               placeholder="Enter plate number..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              style={{
-                padding: "0.5rem 0.75rem",
-                border: "1px solid var(--border)",
-                borderRadius: "8px",
-                background: "white",
-                color: "var(--text)",
-                minWidth: "200px",
-                fontSize: "0.9375rem",
-              }}
+              style={filterControlStyle}
             />
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+          <div style={filterFieldStyle}>
             <label style={{ fontSize: "0.875rem", color: "var(--text-secondary)", fontWeight: 500 }}>
               Status
             </label>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              style={{
-                padding: "0.5rem 0.75rem",
-                border: "1px solid var(--border)",
-                borderRadius: "8px",
-                background: "white",
-                color: "var(--text)",
-                minWidth: "150px",
-                fontSize: "0.9375rem",
-              }}
+              style={filterControlStyle}
             >
               <option value="all">All Status</option>
               <option value="ACTIVE">Active</option>
@@ -285,22 +289,14 @@ export default function PlatesPage() {
             </select>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+          <div style={filterFieldStyle}>
             <label style={{ fontSize: "0.875rem", color: "var(--text-secondary)", fontWeight: 500 }}>
               Zone
             </label>
             <select
               value={zoneFilter}
               onChange={(e) => setZoneFilter(e.target.value)}
-              style={{
-                padding: "0.5rem 0.75rem",
-                border: "1px solid var(--border)",
-                borderRadius: "8px",
-                background: "white",
-                color: "var(--text)",
-                minWidth: "150px",
-                fontSize: "0.9375rem",
-              }}
+              style={filterControlStyle}
             >
               <option value="all">All Zones</option>
               {availableZones.map(zone => (
@@ -309,7 +305,10 @@ export default function PlatesPage() {
             </select>
           </div>
 
-          <div style={{ display: "flex", alignItems: "flex-end", gap: "0.5rem" }}>
+          <div style={{ ...filterFieldStyle, flex: "0 1 auto", minWidth: "unset" }}>
+            <label style={{ fontSize: "0.875rem", color: "transparent", fontWeight: 500, userSelect: "none" }}>
+              Actions
+            </label>
             <button
               onClick={() => {
                 setSearch("");
@@ -317,11 +316,11 @@ export default function PlatesPage() {
                 setZoneFilter("all");
               }}
               style={{
-                padding: "0.5rem 1rem",
+                ...filterControlStyle,
+                width: "auto",
                 background: "#64748b",
                 color: "white",
                 border: "none",
-                borderRadius: "8px",
                 fontWeight: 500,
                 cursor: "pointer",
                 fontSize: "0.875rem",
@@ -338,32 +337,6 @@ export default function PlatesPage() {
             </button>
           </div>
         </div>
-      </div>
-
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: "0.75rem",
-          alignItems: "center",
-          marginBottom: "1.25rem",
-        }}
-      >
-        <button
-          type="button"
-          onClick={load}
-          style={{
-            padding: "0.5rem 1rem",
-            background: "var(--accent)",
-            color: "white",
-            border: "none",
-            borderRadius: "8px",
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          Search
-        </button>
       </div>
 
       {totalPlates > 0 && (

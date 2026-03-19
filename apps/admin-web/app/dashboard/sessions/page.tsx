@@ -197,6 +197,23 @@ export default function SessionsPage() {
         </Link>
       </div>
 
+      {filteredSessions.length > 0 && (
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))",
+            gap: "1rem",
+            marginBottom: "1.5rem",
+          }}
+        >
+          <StatCard title="Total sessions" value={totalSessions} />
+          <StatCard title="Active" value={activeCount} />
+          <StatCard title="Paid" value={paidCount} />
+          <StatCard title="Overdue" value={overdueCount} />
+          <StatCard title="Violations" value={violationCount} />
+        </div>
+      )}
+
       <div
         style={{
           display: "flex",
@@ -279,23 +296,6 @@ export default function SessionsPage() {
           }}
         />
       </div>
-
-      {filteredSessions.length > 0 && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))",
-            gap: "1rem",
-            marginBottom: "1.5rem",
-          }}
-        >
-          <StatCard title="Total sessions" value={totalSessions} />
-          <StatCard title="Active" value={activeCount} />
-          <StatCard title="Paid" value={paidCount} />
-          <StatCard title="Overdue" value={overdueCount} />
-          <StatCard title="Violations" value={violationCount} />
-        </div>
-      )}
 
       {filteredSessions.length === 0 ? (
         <p style={{ color: "var(--text-muted)" }}>No sessions found.</p>

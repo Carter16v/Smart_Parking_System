@@ -19,7 +19,7 @@
   --radius-lg: 14px;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
-  --font-sans: "DM Sans", system-ui, -apple-system, Segoe UI, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, Segoe UI, sans-serif;
 }
 
 * {
@@ -70,6 +70,44 @@ button:disabled {
   justify-content: center;
   padding: 2rem 1rem;
   background: linear-gradient(160deg, var(--bg-subtle) 0%, var(--bg) 50%, #e0f2fe 100%);
+}
+
+@keyframes auth-page-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes auth-enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.auth-page-animate {
+  animation: auth-page-fade 320ms ease-out both;
+}
+
+.auth-enter {
+  opacity: 0;
+  animation: auth-enter-up 520ms cubic-bezier(0.2, 0.65, 0.2, 1) both;
+  will-change: transform, opacity;
+}
+
+.auth-enter-delay-1 {
+  animation-delay: 70ms;
+}
+
+.auth-enter-delay-2 {
+  animation-delay: 170ms;
 }
 
 .auth-card {
@@ -140,6 +178,13 @@ button:disabled {
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 0.9rem 1rem;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.welcome-card:hover {
+  transform: translateY(-1px);
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
 }
 
 .welcome-card h3 {
@@ -217,6 +262,50 @@ button:disabled {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.password-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.password-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.password-toggle-btn {
+  flex-shrink: 0;
+  min-width: 72px;
+  height: 40px;
+  padding: 0 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: all 0.18s ease;
+}
+
+.password-toggle-btn:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  color: var(--text);
+}
+
+.password-toggle-btn:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.password-toggle-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: #bae6fd;
+  color: #0369a1;
+}
+
 .auth-card .btn-primary {
   width: 100%;
   padding: 0.75rem 1rem;
@@ -227,11 +316,18 @@ button:disabled {
   border: none;
   border-radius: var(--radius);
   margin-top: 0.5rem;
-  transition: background 0.15s;
+  transition: background 0.15s, transform 0.15s, box-shadow 0.15s;
 }
 
 .auth-card .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(2, 132, 199, 0.24);
+}
+
+.auth-card .btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: none;
 }
 
 .auth-card .alert-error {
@@ -283,6 +379,21 @@ button:disabled {
 
 .auth-brand .logo span {
   color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-page-animate,
+  .auth-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .welcome-card,
+  .auth-card .btn-primary,
+  .password-toggle-btn {
+    transition: none;
+  }
 }
 
 @media (max-width: 900px) {

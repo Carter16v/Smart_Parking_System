@@ -15,6 +15,7 @@ const inputStyle: React.CSSProperties = {
   borderRadius: "8px",
   color: "var(--text)",
 };
+const PAGE_SIZE = 10;
 
 export default function UsersPage() {
   const [users, setUsers] = useState<UserAdmin[]>([]);
@@ -35,6 +36,7 @@ export default function UsersPage() {
   const [statusChoice, setStatusChoice] = useState<"active" | "suspended">("active");
   const [statusSaving, setStatusSaving] = useState(false);
   const [actionSelect, setActionSelect] = useState<Record<string, string>>({});
+  const [currentPage, setCurrentPage] = useState(1);
   const router = useRouter();
 
   function load() {
@@ -56,6 +58,7 @@ export default function UsersPage() {
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
+    setCurrentPage(1);
     load();
   }
 
@@ -136,8 +139,6 @@ export default function UsersPage() {
     }
   }
 
-  if (loading && users.length === 0) return <p style={{ color: "var(--text-muted)" }}>Loading users…</p>;
-
   const filteredUsers = users.filter((u) => {
     if (roleFilter && u.role?.code !== roleFilter) return false;
     if (statusFilter === "active" && u.suspended) return false;
@@ -151,6 +152,21 @@ export default function UsersPage() {
   const marshalCount = filteredUsers.filter((u) => u.role?.code === "MARSHAL").length;
   const suspendedCount = filteredUsers.filter((u) => u.suspended).length;
   const activeCount = totalUsers - suspendedCount;
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedUsers = filteredUsers.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [roleFilter, statusFilter]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  if (loading && users.length === 0) return <p style={{ color: "var(--text-muted)" }}>Loading users…</p>;
 
   return (
     <div>
@@ -499,80 +515,162 @@ export default function UsersPage() {
       {filteredUsers.length === 0 ? (
         <p style={{ color: "var(--text-muted)" }}>No users found.</p>
       ) : (
-        <div style={{ border: "1px solid var(--border)", borderRadius: "10px", overflow: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ background: "var(--surface)" }}>
-                <th style={thStyle}>Email</th>
-                <th style={thStyle}>Name</th>
-                <th style={thStyle}>Role</th>
-                <th style={thStyle}>Status</th>
-                <th style={thStyle}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredUsers.map((u) => (
-                <tr key={u.id} style={{ borderTop: "1px solid var(--border)" }}>
-                  <td style={tdStyle}>{u.email}</td>
-                  <td style={tdStyle}>{u.name ?? "—"}</td>
-                  <td style={tdStyle}>
-                    <select
-                      value={u.role.code}
-                      disabled={updatingId === u.id}
-                      onChange={(e) => setRole(u.id, e.target.value)}
-                      style={{
-                        padding: "0.35rem 0.5rem",
-                        border: "1px solid var(--border)",
-                        borderRadius: "var(--radius)",
-                        background: "var(--surface)",
-                        color: "var(--text)",
-                        fontSize: "0.875rem",
-                      }}
-                    >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>{r}</option>
-                      ))}
-                    </select>
-                  </td>
-                  <td style={tdStyle}>
-                    <span style={{ color: u.suspended ? "var(--danger)" : "var(--success)", fontWeight: 500, fontSize: "0.875rem" }}>
-                      {u.suspended ? "Suspended" : "Active"}
-                    </span>
-                  </td>
-                  <td style={tdStyle}>
-                    <select
-                      value={actionSelect[u.id] ?? ""}
-                      disabled={updatingId === u.id}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setActionSelect((prev) => ({ ...prev, [u.id]: v }));
-                        if (v === "view") router.push(`/dashboard/users/${u.id}`);
-                        else if (v === "status") {
-                          setStatusDialogUser(u);
-                          setStatusChoice(u.suspended ? "active" : "suspended");
-                        }
-                        setTimeout(() => setActionSelect((prev) => ({ ...prev, [u.id]: "" })), 0);
-                      }}
-                      style={{
-                        padding: "0.4rem 0.75rem",
-                        border: "1px solid var(--border)",
-                        borderRadius: "var(--radius)",
-                        background: "var(--surface)",
-                        color: "var(--text)",
-                        fontSize: "0.875rem",
-                        minWidth: "140px",
-                      }}
-                    >
-                      <option value="">Actions</option>
-                      <option value="view">View</option>
-                      <option value="status">Change status</option>
-                    </select>
-                  </td>
+        <>
+          <div style={{ border: "1px solid var(--border)", borderRadius: "10px", overflow: "hidden" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr style={{ background: "var(--surface)" }}>
+                  <th style={thStyle}>Email</th>
+                  <th style={thStyle}>Name</th>
+                  <th style={thStyle}>Role</th>
+                  <th style={thStyle}>Status</th>
+                  <th style={thStyle}>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {paginatedUsers.map((u) => (
+                  <tr key={u.id} style={{ borderTop: "1px solid var(--border)" }}>
+                    <td style={tdStyle}>{u.email}</td>
+                    <td style={tdStyle}>{u.name ?? "—"}</td>
+                    <td style={tdStyle}>
+                      <select
+                        value={u.role.code}
+                        disabled={updatingId === u.id}
+                        onChange={(e) => setRole(u.id, e.target.value)}
+                        style={{
+                          padding: "0.35rem 0.5rem",
+                          border: "1px solid var(--border)",
+                          borderRadius: "var(--radius)",
+                          background: "var(--surface)",
+                          color: "var(--text)",
+                          fontSize: "0.875rem",
+                        }}
+                      >
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>{r}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td style={tdStyle}>
+                      <span style={{ color: u.suspended ? "var(--danger)" : "var(--success)", fontWeight: 500, fontSize: "0.875rem" }}>
+                        {u.suspended ? "Suspended" : "Active"}
+                      </span>
+                    </td>
+                    <td style={tdStyle}>
+                      <select
+                        value={actionSelect[u.id] ?? ""}
+                        disabled={updatingId === u.id}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setActionSelect((prev) => ({ ...prev, [u.id]: v }));
+                          if (v === "view") router.push(`/dashboard/users/${u.id}`);
+                          else if (v === "status") {
+                            setStatusDialogUser(u);
+                            setStatusChoice(u.suspended ? "active" : "suspended");
+                          }
+                          setTimeout(() => setActionSelect((prev) => ({ ...prev, [u.id]: "" })), 0);
+                        }}
+                        style={{
+                          padding: "0.4rem 0.75rem",
+                          border: "1px solid var(--border)",
+                          borderRadius: "var(--radius)",
+                          background: "var(--surface)",
+                          color: "var(--text)",
+                          fontSize: "0.875rem",
+                          minWidth: "140px",
+                        }}
+                      >
+                        <option value="">Actions</option>
+                        <option value="view">View</option>
+                        <option value="status">Change status</option>
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div
+            style={{
+              marginTop: "0.75rem",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "0.75rem",
+              flexWrap: "wrap",
+            }}
+          >
+            <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+              Page {safePage} of {totalPages} •{" "}
+              {filteredUsers.length === 0
+                ? "0"
+                : `${(safePage - 1) * PAGE_SIZE + 1}-${Math.min(safePage * PAGE_SIZE, filteredUsers.length)}`}{" "}
+              of {filteredUsers.length} users
+            </span>
+            <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={safePage <= 1}
+                style={{
+                  padding: "0.35rem 0.65rem",
+                  fontSize: "0.8125rem",
+                  background: "var(--bg)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--radius)",
+                  color: "var(--text)",
+                  fontWeight: 500,
+                }}
+              >
+                Prev
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                .map((p, idx, arr) => {
+                  const prev = arr[idx - 1];
+                  return (
+                    <span key={p} style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                      {prev != null && p - prev > 1 && (
+                        <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>…</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setCurrentPage(p)}
+                        style={{
+                          padding: "0.35rem 0.5rem",
+                          minWidth: 34,
+                          fontSize: "0.8125rem",
+                          background: p === safePage ? "var(--accent-soft)" : "var(--bg)",
+                          border: `1px solid ${p === safePage ? "var(--accent)" : "var(--border)"}`,
+                          borderRadius: "var(--radius)",
+                          color: p === safePage ? "var(--accent)" : "var(--text)",
+                          fontWeight: p === safePage ? 700 : 500,
+                        }}
+                      >
+                        {p}
+                      </button>
+                    </span>
+                  );
+                })}
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage >= totalPages}
+                style={{
+                  padding: "0.35rem 0.65rem",
+                  fontSize: "0.8125rem",
+                  background: "var(--bg)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--radius)",
+                  color: "var(--text)",
+                  fontWeight: 500,
+                }}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );

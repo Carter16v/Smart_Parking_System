@@ -23,7 +23,7 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
   List<String> _savedPlates = [];
   String? _zoneId;
   String? _selectedPlate;
-  int _durationMinutes = 60;
+  int _durationMinutes = 30;
   final _plateCtrl = TextEditingController();
   bool _hasActiveSession = false;
   String _activeSessionHint = '';
@@ -344,13 +344,14 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
                     borderRadius: BorderRadius.circular(14),
                     icon: const Icon(Icons.keyboard_arrow_down_rounded),
                     items: const [
+                      DropdownMenuItem(value: 30, child: Text('0h 30m')),
                       DropdownMenuItem(value: 60, child: Text('1h 00m')),
                       DropdownMenuItem(value: 90, child: Text('1h 30m')),
                       DropdownMenuItem(value: 120, child: Text('2h 00m')),
                       DropdownMenuItem(value: 150, child: Text('2h 30m')),
                       DropdownMenuItem(value: 180, child: Text('3h 00m')),
                     ],
-                    onChanged: (v) => setState(() => _durationMinutes = v ?? 60),
+                    onChanged: (v) => setState(() => _durationMinutes = v ?? 30),
                     decoration: _fieldDecoration(
                       context,
                       label: 'Parking duration',

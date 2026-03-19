@@ -60,7 +60,7 @@ const initiatePaymentBody = z.object({
 const initiateSessionPaymentBody = z.object({
   zoneId: z.string().min(1),
   plateNumber: z.string().min(3).max(20),
-  durationMinutes: z.number().int().min(60).max(24 * 60),
+  durationMinutes: z.number().int().min(BILLING_UNIT_MINUTES).max(24 * 60),
 });
 
 const walletPaymentBody = z.object({
@@ -379,8 +379,8 @@ paymentsRouter.post("/initiate-session", authAny, async (req, res) => {
 
   const { zoneId, plateNumber } = parsed.data;
   const durationMinutes = normalizeDurationMinutes(parsed.data.durationMinutes);
-  if (durationMinutes < 60) {
-    res.status(400).json({ error: "Minimum parking duration is 60 minutes" });
+  if (durationMinutes < BILLING_UNIT_MINUTES) {
+    res.status(400).json({ error: `Minimum parking duration is ${BILLING_UNIT_MINUTES} minutes` });
     return;
   }
   const amountCents = amountFromMinutes(durationMinutes);
@@ -523,8 +523,8 @@ paymentsRouter.post("/initiate-session-wallet", authAny, async (req, res) => {
 
   const { zoneId, plateNumber } = parsed.data;
   const durationMinutes = normalizeDurationMinutes(parsed.data.durationMinutes);
-  if (durationMinutes < 60) {
-    res.status(400).json({ error: "Minimum parking duration is 60 minutes" });
+  if (durationMinutes < BILLING_UNIT_MINUTES) {
+    res.status(400).json({ error: `Minimum parking duration is ${BILLING_UNIT_MINUTES} minutes` });
     return;
   }
   const amountCents = amountFromMinutes(durationMinutes);

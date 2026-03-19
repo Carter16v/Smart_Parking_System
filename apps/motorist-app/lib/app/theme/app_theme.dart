@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'tokens.dart';
 
 ThemeData buildAppTheme() {
-  return ThemeData(
+  final baseTheme = ThemeData(
     useMaterial3: true,
     colorScheme: ColorScheme.fromSeed(seedColor: AppTokens.brand),
     scaffoldBackgroundColor: AppTokens.background,
@@ -35,5 +36,9 @@ ThemeData buildAppTheme() {
         side: const BorderSide(color: AppTokens.border),
       ),
     ),
+  );
+  return baseTheme.copyWith(
+    textTheme: GoogleFonts.interTextTheme(baseTheme.textTheme),
+    primaryTextTheme: GoogleFonts.interTextTheme(baseTheme.primaryTextTheme),
   );
 }

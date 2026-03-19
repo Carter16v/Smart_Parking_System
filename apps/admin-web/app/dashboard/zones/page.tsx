@@ -1,8 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { api, type Zone, type DashboardStats } from "@/lib/api";
+
+const ZoneLeafletMap = dynamic(
+  () => import("./zone_live_map").then((m) => m.ZoneLeafletMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div style={{ color: "var(--text-muted)", padding: "0.5rem 0" }}>
+        Loading live map...
+      </div>
+    ),
+  }
+);
+const PAGE_SIZE = 10;
 
 export default function ZonesPage() {
   const [zones, setZones] = useState<Zone[]>([]);
@@ -10,6 +24,18 @@ export default function ZonesPage() {
   const [error, setError] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [scoreByZoneId, setScoreByZoneId] = useState<Record<string, number>>({});
+  const [search, setSearch] = useState("");
+  const [enabledFilter, setEnabledFilter] = useState<"ALL" | "ENABLED" | "DISABLED">("ALL");
+  const [availabilityFilter, setAvailabilityFilter] = useState<
+    "ALL" | "Available" | "Limited" | "Almost Full" | "Full"
+  >("ALL");
+  const [occupancyFilter, setOccupancyFilter] = useState<
+    "ALL" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
+  >("ALL");
+  const [sortBy, setSortBy] = useState<
+    "CODE_ASC" | "NAME_ASC" | "OCCUPANCY_DESC" | "ACTIVE_DESC" | "CAPACITY_DESC"
+  >("CODE_ASC");
+  const [currentPage, setCurrentPage] = useState(1);
 
   function load() {
     setLoading(true);
@@ -61,6 +87,67 @@ export default function ZonesPage() {
       setDeletingId(null);
     }
   }
+
+  const filteredZones = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const matches = zones.filter((z) => {
+      if (enabledFilter === "ENABLED" && z.enabled === false) return false;
+      if (enabledFilter === "DISABLED" && z.enabled !== false) return false;
+
+      if (availabilityFilter !== "ALL" && z.availability !== availabilityFilter) return false;
+
+      const occupancy = Number(z.occupancyPercent ?? 0);
+      if (occupancyFilter === "LOW" && occupancy >= 45) return false;
+      if (occupancyFilter === "MEDIUM" && (occupancy < 45 || occupancy >= 65)) return false;
+      if (occupancyFilter === "HIGH" && (occupancy < 65 || occupancy >= 85)) return false;
+      if (occupancyFilter === "CRITICAL" && occupancy < 85) return false;
+
+      if (!q) return true;
+      const haystack = [
+        z.code,
+        z.name,
+        z.availability ?? "",
+        String(z.capacity ?? ""),
+        String(z.activeSessions ?? ""),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+
+    return matches.sort((a, b) => {
+      switch (sortBy) {
+        case "NAME_ASC":
+          return (a.name ?? "").localeCompare(b.name ?? "");
+        case "OCCUPANCY_DESC":
+          return Number(b.occupancyPercent ?? 0) - Number(a.occupancyPercent ?? 0);
+        case "ACTIVE_DESC":
+          return Number(b.activeSessions ?? 0) - Number(a.activeSessions ?? 0);
+        case "CAPACITY_DESC":
+          return Number(b.capacity ?? 0) - Number(a.capacity ?? 0);
+        case "CODE_ASC":
+        default:
+          return (a.code ?? "").localeCompare(b.code ?? "");
+      }
+    });
+  }, [zones, search, enabledFilter, availabilityFilter, occupancyFilter, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredZones.length / PAGE_SIZE));
+  const paginatedZones = useMemo(() => {
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredZones.slice(start, start + PAGE_SIZE);
+  }, [filteredZones, currentPage, totalPages]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, enabledFilter, availabilityFilter, occupancyFilter, sortBy]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   if (loading) return <p>Loading zones…</p>;
 
@@ -187,6 +274,161 @@ export default function ZonesPage() {
 
       {error && <p style={{ color: "var(--danger)", marginBottom: "1rem" }}>{error}</p>}
 
+      <div
+        style={{
+          marginBottom: "1rem",
+          display: "flex",
+          gap: "0.5rem",
+          alignItems: "center",
+          flexWrap: "wrap",
+        }}
+      >
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search zones by code, name, or status..."
+          aria-label="Search zones"
+          style={{
+            minWidth: 280,
+            flex: "1 1 380px",
+            maxWidth: 520,
+            padding: "0.6rem 0.75rem",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius)",
+            background: "var(--surface)",
+            color: "var(--text)",
+          }}
+        />
+        <select
+          value={enabledFilter}
+          onChange={(e) =>
+            setEnabledFilter(e.target.value as "ALL" | "ENABLED" | "DISABLED")
+          }
+          aria-label="Filter by enabled state"
+          style={{
+            padding: "0.6rem 0.75rem",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius)",
+            background: "var(--surface)",
+            color: "var(--text)",
+            minWidth: 140,
+          }}
+        >
+          <option value="ALL">All states</option>
+          <option value="ENABLED">Enabled only</option>
+          <option value="DISABLED">Disabled only</option>
+        </select>
+        <select
+          value={availabilityFilter}
+          onChange={(e) =>
+            setAvailabilityFilter(
+              e.target.value as "ALL" | "Available" | "Limited" | "Almost Full" | "Full"
+            )
+          }
+          aria-label="Filter by availability"
+          style={{
+            padding: "0.6rem 0.75rem",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius)",
+            background: "var(--surface)",
+            color: "var(--text)",
+            minWidth: 160,
+          }}
+        >
+          <option value="ALL">All availability</option>
+          <option value="Available">Available</option>
+          <option value="Limited">Limited</option>
+          <option value="Almost Full">Almost Full</option>
+          <option value="Full">Full</option>
+        </select>
+        <select
+          value={occupancyFilter}
+          onChange={(e) =>
+            setOccupancyFilter(e.target.value as "ALL" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL")
+          }
+          aria-label="Filter by occupancy level"
+          style={{
+            padding: "0.6rem 0.75rem",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius)",
+            background: "var(--surface)",
+            color: "var(--text)",
+            minWidth: 170,
+          }}
+        >
+          <option value="ALL">All occupancy levels</option>
+          <option value="LOW">Low (&lt;45%)</option>
+          <option value="MEDIUM">Medium (45-64%)</option>
+          <option value="HIGH">High (65-84%)</option>
+          <option value="CRITICAL">Critical (85%+)</option>
+        </select>
+        <select
+          value={sortBy}
+          onChange={(e) =>
+            setSortBy(
+              e.target.value as "CODE_ASC" | "NAME_ASC" | "OCCUPANCY_DESC" | "ACTIVE_DESC" | "CAPACITY_DESC"
+            )
+          }
+          aria-label="Sort zones"
+          style={{
+            padding: "0.6rem 0.75rem",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius)",
+            background: "var(--surface)",
+            color: "var(--text)",
+            minWidth: 190,
+          }}
+        >
+          <option value="CODE_ASC">Sort: Code (A-Z)</option>
+          <option value="NAME_ASC">Sort: Name (A-Z)</option>
+          <option value="OCCUPANCY_DESC">Sort: Occupancy (High to Low)</option>
+          <option value="ACTIVE_DESC">Sort: Active Sessions (High to Low)</option>
+          <option value="CAPACITY_DESC">Sort: Capacity (High to Low)</option>
+        </select>
+        {search && (
+          <button
+            type="button"
+            onClick={() => setSearch("")}
+            style={{
+              padding: "0.5rem 0.75rem",
+              border: "1px solid var(--border)",
+              borderRadius: "var(--radius)",
+              background: "var(--bg-subtle)",
+              color: "var(--text-secondary)",
+              fontSize: "0.85rem",
+              fontWeight: 600,
+            }}
+          >
+            Clear
+          </button>
+        )}
+        {(enabledFilter !== "ALL" || availabilityFilter !== "ALL" || occupancyFilter !== "ALL") && (
+          <button
+            type="button"
+            onClick={() => {
+              setEnabledFilter("ALL");
+              setAvailabilityFilter("ALL");
+              setOccupancyFilter("ALL");
+            }}
+            style={{
+              padding: "0.5rem 0.75rem",
+              border: "1px solid var(--border)",
+              borderRadius: "var(--radius)",
+              background: "var(--bg-subtle)",
+              color: "var(--text-secondary)",
+              fontSize: "0.85rem",
+              fontWeight: 600,
+            }}
+          >
+            Reset filters
+          </button>
+        )}
+        <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+          Showing {filteredZones.length} of {zones.length}
+        </span>
+      </div>
+
       <h2 style={{ fontSize: "1.1rem", fontWeight: 600, margin: "0 0 0.75rem", color: "var(--text)" }}>
         Live zone map
       </h2>
@@ -199,103 +441,178 @@ export default function ZonesPage() {
           background: "var(--surface)",
         }}
       >
-        <ZoneMap zones={zones} scoreByZoneId={scoreByZoneId} />
+        <ZoneMap zones={filteredZones} scoreByZoneId={scoreByZoneId} />
       </div>
 
       <h2 style={{ fontSize: "1.1rem", fontWeight: 600, margin: "0 0 0.75rem", color: "var(--text)" }}>View</h2>
-      {zones.length === 0 ? (
-        <p style={{ color: "var(--text-muted)" }}>No zones yet. Add one to get started.</p>
+      {filteredZones.length === 0 ? (
+        <p style={{ color: "var(--text-muted)" }}>
+          {zones.length === 0
+            ? "No zones yet. Add one to get started."
+            : "No zones match your search."}
+        </p>
       ) : (
-        <div style={{ border: "1px solid var(--border)", borderRadius: "10px", overflow: "hidden", background: "var(--surface)", boxShadow: "var(--shadow)" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ background: "var(--surface)" }}>
-                <th style={thStyle}>Code</th>
-                <th style={thStyle}>Name</th>
-                <th style={thStyle}>Rate/min</th>
-                <th style={thStyle}>Capacity</th>
-                <th style={thStyle}>Enabled</th>
-                <th style={thStyle}>Availability</th>
-                <th style={thStyle}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {zones.map((z) => (
-                <tr key={z.id} style={{ borderTop: "1px solid var(--border)" }}>
-                  <td style={tdStyle}>{z.code}</td>
-                  <td style={tdStyle}>{z.name}</td>
-                  <td style={tdStyle}>{z.ratePerMin}</td>
-                  <td style={tdStyle}>{z.capacity}</td>
-                  <td style={tdStyle}>{z.enabled !== false ? "Yes" : "No"}</td>
-                  <td style={tdStyle}>
-                    {z.availability != null ? (
-                      <span
+        <>
+          <div style={{ border: "1px solid var(--border)", borderRadius: "10px", overflow: "hidden", background: "var(--surface)", boxShadow: "var(--shadow)" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr style={{ background: "var(--surface)" }}>
+                  <th style={thStyle}>Code</th>
+                  <th style={thStyle}>Name</th>
+                  <th style={thStyle}>Rate/min</th>
+                  <th style={thStyle}>Capacity</th>
+                  <th style={thStyle}>Enabled</th>
+                  <th style={thStyle}>Availability</th>
+                  <th style={thStyle}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedZones.map((z) => (
+                  <tr key={z.id} style={{ borderTop: "1px solid var(--border)" }}>
+                    <td style={tdStyle}>{z.code}</td>
+                    <td style={tdStyle}>{z.name}</td>
+                    <td style={tdStyle}>{z.ratePerMin}</td>
+                    <td style={tdStyle}>{z.capacity}</td>
+                    <td style={tdStyle}>{z.enabled !== false ? "Yes" : "No"}</td>
+                    <td style={tdStyle}>
+                      {z.availability != null ? (
+                        <span
+                          style={{
+                            fontSize: "0.8125rem",
+                            fontWeight: 500,
+                            padding: "0.2rem 0.5rem",
+                            borderRadius: "var(--radius)",
+                            background:
+                              z.availability === "Available"
+                                ? "var(--success-soft)"
+                                : z.availability === "Limited"
+                                  ? "var(--accent-soft)"
+                                  : z.availability === "Almost Full"
+                                    ? "#fef3c7"
+                                    : "var(--danger-soft)",
+                            color:
+                              z.availability === "Available"
+                                ? "var(--success)"
+                                : z.availability === "Limited"
+                                  ? "var(--accent)"
+                                  : z.availability === "Almost Full"
+                                    ? "#b45309"
+                                    : "var(--danger)",
+                          }}
+                        >
+                          {z.availability}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td style={tdStyle}>
+                      <Link
+                        href={`/dashboard/zones/${z.id}`}
                         style={{
-                          fontSize: "0.8125rem",
-                          fontWeight: 500,
-                          padding: "0.2rem 0.5rem",
-                          borderRadius: "var(--radius)",
-                          background:
-                            z.availability === "Available"
-                              ? "var(--success-soft)"
-                              : z.availability === "Limited"
-                                ? "var(--accent-soft)"
-                                : z.availability === "Almost Full"
-                                  ? "#fef3c7"
-                                  : "var(--danger-soft)",
-                          color:
-                            z.availability === "Available"
-                              ? "var(--success)"
-                              : z.availability === "Limited"
-                                ? "var(--accent)"
-                                : z.availability === "Almost Full"
-                                  ? "#b45309"
-                                  : "var(--danger)",
+                          ...btnSecondary,
+                          marginRight: "0.5rem",
+                          display: "inline-block",
+                          textDecoration: "none",
                         }}
                       >
-                        {z.availability}
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td style={tdStyle}>
-                    <Link
-                      href={`/dashboard/zones/${z.id}`}
-                      style={{
-                        ...btnSecondary,
-                        marginRight: "0.5rem",
-                        display: "inline-block",
-                        textDecoration: "none",
-                      }}
-                    >
-                      Show
-                    </Link>
-                    <Link
-                      href={`/dashboard/zones/${z.id}/edit`}
-                      style={{
-                        ...btnSecondary,
-                        marginRight: "0.5rem",
-                        display: "inline-block",
-                        textDecoration: "none",
-                      }}
-                    >
-                      Edit
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(z.id)}
-                      disabled={deletingId === z.id}
-                      style={{ ...btnDanger }}
-                    >
-                      {deletingId === z.id ? "…" : "Delete"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                        Show
+                      </Link>
+                      <Link
+                        href={`/dashboard/zones/${z.id}/edit`}
+                        style={{
+                          ...btnSecondary,
+                          marginRight: "0.5rem",
+                          display: "inline-block",
+                          textDecoration: "none",
+                        }}
+                      >
+                        Edit
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(z.id)}
+                        disabled={deletingId === z.id}
+                        style={{ ...btnDanger }}
+                      >
+                        {deletingId === z.id ? "…" : "Delete"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div
+            style={{
+              marginTop: "0.75rem",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "0.75rem",
+              flexWrap: "wrap",
+            }}
+          >
+            <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+              Page {Math.min(currentPage, totalPages)} of {totalPages} •{" "}
+              {filteredZones.length === 0
+                ? "0"
+                : `${(Math.min(currentPage, totalPages) - 1) * PAGE_SIZE + 1}-${Math.min(
+                    Math.min(currentPage, totalPages) * PAGE_SIZE,
+                    filteredZones.length
+                  )}`}{" "}
+              of {filteredZones.length} results
+            </span>
+            <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage <= 1}
+                style={btnSecondary}
+              >
+                Prev
+              </button>
+              {Array.from(
+                { length: totalPages },
+                (_, i) => i + 1
+              )
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+                .map((p, idx, arr) => {
+                  const prev = arr[idx - 1];
+                  return (
+                    <span key={p} style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                      {prev != null && p - prev > 1 && (
+                        <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>…</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setCurrentPage(p)}
+                        style={{
+                          ...btnSecondary,
+                          minWidth: 34,
+                          padding: "0.35rem 0.5rem",
+                          background: p === currentPage ? "var(--accent-soft)" : btnSecondary.background,
+                          borderColor: p === currentPage ? "var(--accent)" : "var(--border)",
+                          color: p === currentPage ? "var(--accent)" : btnSecondary.color,
+                          fontWeight: p === currentPage ? 700 : 500,
+                        }}
+                      >
+                        {p}
+                      </button>
+                    </span>
+                  );
+                })}
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage >= totalPages}
+                style={btnSecondary}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
@@ -323,66 +640,5 @@ const btnDanger: React.CSSProperties = {
 };
 
 function ZoneMap({ zones, scoreByZoneId }: { zones: Zone[]; scoreByZoneId: Record<string, number> }) {
-  const points = zones.filter((z) => z.latitude != null && z.longitude != null);
-  if (points.length === 0) {
-    return <p style={{ color: "var(--text-muted)", margin: 0 }}>No zone coordinates found to render map.</p>;
-  }
-
-  const lats = points.map((z) => Number(z.latitude));
-  const lngs = points.map((z) => Number(z.longitude));
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const minLng = Math.min(...lngs);
-  const maxLng = Math.max(...lngs);
-  const latRange = Math.max(0.0001, maxLat - minLat);
-  const lngRange = Math.max(0.0001, maxLng - minLng);
-
-  const colorForScore = (score: number) => {
-    if (score >= 85) return "#ef4444";
-    if (score >= 65) return "#f97316";
-    if (score >= 45) return "#eab308";
-    return "#22c55e";
-  };
-
-  return (
-    <div style={{ position: "relative", height: 360, borderRadius: 10, background: "var(--bg-subtle)", overflow: "hidden" }}>
-      {points.map((z) => {
-        const lat = Number(z.latitude);
-        const lng = Number(z.longitude);
-        const x = ((lng - minLng) / lngRange) * 100;
-        const y = (1 - (lat - minLat) / latRange) * 100;
-        const score = scoreByZoneId[z.id] ?? z.occupancyPercent ?? 0;
-        const color = colorForScore(score);
-        return (
-          <div
-            key={z.id}
-            title={`${z.code}: congestion ${Math.round(score)}, occupancy ${z.occupancyPercent ?? 0}%`}
-            style={{
-              position: "absolute",
-              left: `${Math.max(2, Math.min(96, x))}%`,
-              top: `${Math.max(4, Math.min(94, y))}%`,
-              transform: "translate(-50%, -50%)",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-            }}
-          >
-            <span
-              style={{
-                width: 14,
-                height: 14,
-                borderRadius: 999,
-                background: color,
-                border: "2px solid white",
-                boxShadow: "0 0 0 1px rgba(15,23,42,0.2)",
-              }}
-            />
-            <span style={{ fontSize: "0.75rem", background: "rgba(255,255,255,0.85)", padding: "0.1rem 0.35rem", borderRadius: 6 }}>
-              {z.code}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
+  return <ZoneLeafletMap zones={zones} scoreByZoneId={scoreByZoneId} />;
 }

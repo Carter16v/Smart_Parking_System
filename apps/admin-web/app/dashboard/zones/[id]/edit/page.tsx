@@ -17,13 +17,30 @@ const inputStyle: React.CSSProperties = {
 };
 
 const submitBtnStyle: React.CSSProperties = {
-  marginTop: "1rem",
+  minHeight: 40,
   padding: "0.6rem 1rem",
   background: "var(--accent)",
-  border: "none",
+  border: "1px solid var(--accent)",
   borderRadius: "8px",
   color: "white",
   fontWeight: 600,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+};
+
+const cancelBtnStyle: React.CSSProperties = {
+  minHeight: 40,
+  padding: "0.6rem 1rem",
+  background: "var(--bg-subtle)",
+  border: "1px solid var(--border)",
+  borderRadius: "8px",
+  color: "var(--text)",
+  textDecoration: "none",
+  fontWeight: 600,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
 };
 
 export default function EditZonePage() {
@@ -225,19 +242,7 @@ export default function EditZonePage() {
           <button type="submit" disabled={submitting} style={submitBtnStyle}>
             {submitting ? "Saving…" : "Save changes"}
           </button>
-          <Link
-            href="/dashboard/zones"
-            style={{
-              padding: "0.6rem 1rem",
-              background: "var(--bg-subtle)",
-              border: "1px solid var(--border)",
-              borderRadius: "8px",
-              color: "var(--text)",
-              textDecoration: "none",
-              fontWeight: 600,
-              alignSelf: "center",
-            }}
-          >
+          <Link href="/dashboard/zones" style={cancelBtnStyle}>
             Cancel
           </Link>
         </div>

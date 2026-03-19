@@ -14,6 +14,8 @@ export default function WalletTopUpsPage() {
   const [toDate, setToDate] = useState("");
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [reviewNote, setReviewNote] = useState("");
+  const [reviewTarget, setReviewTarget] = useState<WalletTopUpRequest | null>(null);
+  const [reviewAction, setReviewAction] = useState<"APPROVE" | "REJECT" | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -87,7 +89,11 @@ export default function WalletTopUpsPage() {
     [filteredRows]
   );
 
-  const handleReview = async (id: string, action: "APPROVE" | "REJECT") => {
+  const handleReview = async (
+    id: string,
+    action: "APPROVE" | "REJECT",
+    note?: string
+  ) => {
     setReviewingId(id);
     setError("");
     try {
@@ -95,10 +101,12 @@ export default function WalletTopUpsPage() {
         method: "PATCH",
         body: JSON.stringify({
           action,
-          reviewNote: reviewNote.trim() || null,
+          reviewNote: (note ?? reviewNote).trim() || null,
         }),
       });
       setReviewNote("");
+      setReviewTarget(null);
+      setReviewAction(null);
       await load();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Failed to review top-up request");
@@ -220,27 +228,6 @@ export default function WalletTopUpsPage() {
         </span>
       </div>
 
-      <div style={{ marginBottom: "1rem" }}>
-        <label style={{ display: "block", fontSize: "0.85rem", marginBottom: "0.35rem" }}>
-          Review note (optional)
-        </label>
-        <textarea
-          value={reviewNote}
-          onChange={(e) => setReviewNote(e.target.value)}
-          rows={2}
-          placeholder="Reason for approve/reject (optional)"
-          style={{
-            width: "100%",
-            maxWidth: 560,
-            border: "1px solid var(--border)",
-            borderRadius: "var(--radius)",
-            background: "var(--surface)",
-            color: "var(--text)",
-            padding: "0.6rem",
-          }}
-        />
-      </div>
-
       {loading ? <p style={{ color: "var(--text-muted)" }}>Loading requests…</p> : null}
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
 
@@ -321,30 +308,140 @@ export default function WalletTopUpsPage() {
                       </span>
                     </td>
                     <td style={td}>
-                      <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
-                        <button
-                          type="button"
-                          disabled={status !== "PENDING" || reviewingId === r.id}
-                          onClick={() => handleReview(r.id, "APPROVE")}
-                          style={{ ...btn, background: "#16a34a", color: "white", border: "none" }}
-                        >
-                          {reviewingId === r.id ? "Working…" : "Approve"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={status !== "PENDING" || reviewingId === r.id}
-                          onClick={() => handleReview(r.id, "REJECT")}
-                          style={{ ...btn, background: "#dc2626", color: "white", border: "none" }}
-                        >
-                          Reject
-                        </button>
-                      </div>
+                      {status === "PENDING" ? (
+                        <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            disabled={reviewingId === r.id}
+                            onClick={() => {
+                              setReviewTarget(r);
+                              setReviewAction("APPROVE");
+                              setReviewNote("");
+                            }}
+                            style={{ ...btn, background: "#16a34a", color: "white", border: "none" }}
+                          >
+                            {reviewingId === r.id ? "Working…" : "Approve"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={reviewingId === r.id}
+                            onClick={() => {
+                              setReviewTarget(r);
+                              setReviewAction("REJECT");
+                              setReviewNote("");
+                            }}
+                            style={{ ...btn, background: "#dc2626", color: "white", border: "none" }}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ color: "var(--text-muted)", fontSize: "0.82rem", fontWeight: 600 }}>
+                          Actioned
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+        </div>
+      )}
+      {reviewTarget && reviewAction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Review wallet top-up request"
+          onClick={() => {
+            if (reviewingId !== reviewTarget.id) {
+              setReviewTarget(null);
+              setReviewAction(null);
+              setReviewNote("");
+            }
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.5)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 40,
+            padding: "1rem",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "min(520px, 100%)",
+              background: "var(--surface)",
+              border: "1px solid var(--border)",
+              borderRadius: "12px",
+              boxShadow: "var(--shadow-md)",
+              padding: "1rem",
+            }}
+          >
+            <h2 style={{ margin: "0 0 0.45rem", fontSize: "1.05rem", fontWeight: 700 }}>
+              {reviewAction === "APPROVE" ? "Approve top-up request" : "Reject top-up request"}
+            </h2>
+            <p style={{ margin: "0 0 0.85rem", color: "var(--text-muted)", fontSize: "0.9rem" }}>
+              {reviewTarget.user?.email ?? reviewTarget.userId} - ${(
+                reviewTarget.amountCents / 100
+              ).toFixed(2)}
+            </p>
+            <label style={{ display: "block", fontSize: "0.85rem", marginBottom: "0.35rem" }}>
+              Review note (optional)
+            </label>
+            <textarea
+              value={reviewNote}
+              onChange={(e) => setReviewNote(e.target.value)}
+              rows={3}
+              placeholder={`Reason for ${
+                reviewAction === "APPROVE" ? "approval" : "rejection"
+              } (optional)`}
+              style={{
+                width: "100%",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius)",
+                background: "var(--surface)",
+                color: "var(--text)",
+                padding: "0.6rem",
+                resize: "vertical",
+              }}
+            />
+            <div style={{ marginTop: "0.85rem", display: "flex", justifyContent: "flex-end", gap: "0.55rem" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setReviewTarget(null);
+                  setReviewAction(null);
+                  setReviewNote("");
+                }}
+                disabled={reviewingId === reviewTarget.id}
+                style={btn}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleReview(reviewTarget.id, reviewAction, reviewNote)}
+                disabled={reviewingId === reviewTarget.id}
+                style={{
+                  ...btn,
+                  background: reviewAction === "APPROVE" ? "#16a34a" : "#dc2626",
+                  color: "white",
+                  border: "none",
+                }}
+              >
+                {reviewingId === reviewTarget.id
+                  ? "Working…"
+                  : reviewAction === "APPROVE"
+                  ? "Confirm approve"
+                  : "Confirm reject"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

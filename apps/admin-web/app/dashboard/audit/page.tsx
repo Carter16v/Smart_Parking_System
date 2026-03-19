@@ -10,41 +10,60 @@ export default function AuditLogPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionFilter, setActionFilter] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [emailFilter, setEmailFilter] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
 
-  function load(off = 0, append = false, actionOverride?: string) {
-    if (!append) setLoading(true);
+  function load(page = 1, actionOverride?: string, emailOverride?: string) {
+    setLoading(true);
     setError("");
+    const off = (page - 1) * PAGE_SIZE;
     const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(off) });
     const action = actionOverride ?? actionFilter.trim();
+    const email = emailOverride ?? emailFilter.trim();
     if (action) params.set("action", action);
+    if (email) params.set("email", email);
     api<AuditLogsResponse>(`/api/audit-logs?${params}`)
       .then((res) => {
-        setData((prev) =>
-          append && prev ? { logs: [...prev.logs, ...res.logs], total: res.total } : res
-        );
-        setOffset(off);
+        setData(res);
+        setCurrentPage(page);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Failed to load audit log"))
       .finally(() => setLoading(false));
   }
 
   useEffect(() => {
-    load(0, false);
+    load(1);
   }, []);
 
   const handleFilter = (e: React.FormEvent) => {
     e.preventDefault();
-    load(0, false);
+    load(1);
   };
 
-  const loadMore = () => load(offset + PAGE_SIZE, true);
-
   if (loading && !data) return <p style={{ color: "var(--text-muted)" }}>Loading audit log…</p>;
+  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
+  const totalLogs = data?.total ?? 0;
+  const pageLogs = data?.logs.length ?? 0;
+  const uniqueActions = new Set((data?.logs ?? []).map((l) => l.action)).size;
+  const uniqueUsers = new Set((data?.logs ?? []).map((l) => l.userId).filter(Boolean)).size;
 
   return (
     <div>
       <h1 style={{ margin: "0 0 1.5rem", fontSize: "1.5rem", fontWeight: 700 }}>Audit log</h1>
+
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))",
+          gap: "0.8rem",
+          marginBottom: "1rem",
+        }}
+      >
+        <AuditStatCard title="Total logs" value={totalLogs.toLocaleString()} />
+        <AuditStatCard title="On this page" value={pageLogs.toLocaleString()} />
+        <AuditStatCard title="Unique actions" value={uniqueActions.toLocaleString()} />
+        <AuditStatCard title="Unique users" value={uniqueUsers.toLocaleString()} />
+      </div>
 
       <form
         onSubmit={handleFilter}
@@ -58,14 +77,14 @@ export default function AuditLogPage() {
       >
         <button
           type="button"
-          onClick={() => { setActionFilter("auth.login"); load(0, false, "auth.login"); }}
+          onClick={() => { setActionFilter("auth.login"); load(1, "auth.login", emailFilter.trim()); }}
           style={{ padding: "0.5rem 0.75rem", background: "var(--bg-subtle)", border: "1px solid var(--border)", borderRadius: "var(--radius)", color: "var(--text)", fontSize: "0.875rem" }}
         >
           Login activity
         </button>
         <button
           type="button"
-          onClick={() => { setActionFilter("auth.login_failed"); load(0, false, "auth.login_failed"); }}
+          onClick={() => { setActionFilter("auth.login_failed"); load(1, "auth.login_failed", emailFilter.trim()); }}
           style={{ padding: "0.5rem 0.75rem", background: "var(--bg-subtle)", border: "1px solid var(--border)", borderRadius: "var(--radius)", color: "var(--text)", fontSize: "0.875rem" }}
         >
           Failed logins
@@ -81,6 +100,21 @@ export default function AuditLogPage() {
             borderRadius: "var(--radius)",
             fontSize: "0.875rem",
             minWidth: "200px",
+            background: "var(--surface)",
+            color: "var(--text)",
+          }}
+        />
+        <input
+          type="text"
+          placeholder="Filter by user email"
+          value={emailFilter}
+          onChange={(e) => setEmailFilter(e.target.value)}
+          style={{
+            padding: "0.5rem 0.75rem",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius)",
+            fontSize: "0.875rem",
+            minWidth: "180px",
             background: "var(--surface)",
             color: "var(--text)",
           }}
@@ -141,25 +175,70 @@ export default function AuditLogPage() {
               </tbody>
             </table>
           </div>
-          {data.logs.length < data.total && (
-            <button
-              type="button"
-              onClick={loadMore}
-              disabled={loading}
-              style={{
-                marginTop: "1rem",
-                padding: "0.5rem 1rem",
-                background: "var(--bg-subtle)",
-                border: "1px solid var(--border)",
-                borderRadius: "var(--radius)",
-                color: "var(--text)",
-                fontSize: "0.875rem",
-                fontWeight: 500,
-              }}
-            >
-              {loading ? "Loading…" : `Load more (${data.logs.length} of ${data.total})`}
-            </button>
-          )}
+          <div
+            style={{
+              marginTop: "0.85rem",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "0.75rem",
+              flexWrap: "wrap",
+            }}
+          >
+            <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+              Page {currentPage} of {totalPages} •{" "}
+              {data.total === 0
+                ? "0"
+                : `${(currentPage - 1) * PAGE_SIZE + 1}-${Math.min(currentPage * PAGE_SIZE, data.total)}`}{" "}
+              of {data.total} logs
+            </span>
+            <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => load(Math.max(1, currentPage - 1))}
+                disabled={loading || currentPage <= 1}
+                style={pagerBtnStyle}
+              >
+                Prev
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+                .map((p, idx, arr) => {
+                  const prev = arr[idx - 1];
+                  return (
+                    <span key={p} style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                      {prev != null && p - prev > 1 && (
+                        <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>…</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => load(p)}
+                        disabled={loading}
+                        style={{
+                          ...pagerBtnStyle,
+                          minWidth: 34,
+                          padding: "0.35rem 0.5rem",
+                          background: p === currentPage ? "var(--accent-soft)" : pagerBtnStyle.background,
+                          border: `1px solid ${p === currentPage ? "var(--accent)" : "var(--border)"}`,
+                          color: p === currentPage ? "var(--accent)" : pagerBtnStyle.color,
+                          fontWeight: p === currentPage ? 700 : 500,
+                        }}
+                      >
+                        {p}
+                      </button>
+                    </span>
+                  );
+                })}
+              <button
+                type="button"
+                onClick={() => load(Math.min(totalPages, currentPage + 1))}
+                disabled={loading || currentPage >= totalPages}
+                style={pagerBtnStyle}
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </>
       ) : null}
     </div>
@@ -168,3 +247,41 @@ export default function AuditLogPage() {
 
 const thStyle: React.CSSProperties = { textAlign: "left", padding: "0.75rem 1rem", fontSize: "0.9rem" };
 const tdStyle: React.CSSProperties = { padding: "0.75rem 1rem", fontSize: "0.875rem" };
+const pagerBtnStyle: React.CSSProperties = {
+  padding: "0.35rem 0.65rem",
+  fontSize: "0.8125rem",
+  background: "var(--bg)",
+  border: "1px solid var(--border)",
+  borderRadius: "var(--radius)",
+  color: "var(--text)",
+  fontWeight: 500,
+};
+
+function AuditStatCard({ title, value }: { title: string; value: string }) {
+  return (
+    <div
+      style={{
+        border: "1px solid var(--border)",
+        borderRadius: "12px",
+        background:
+          "radial-gradient(circle at 0 0, rgba(56,189,248,0.14), transparent 55%), var(--surface)",
+        padding: "0.85rem 0.95rem",
+        boxShadow: "var(--shadow)",
+      }}
+    >
+      <div
+        style={{
+          fontSize: "0.75rem",
+          color: "var(--text-muted)",
+          textTransform: "uppercase",
+          letterSpacing: "0.08em",
+        }}
+      >
+        {title}
+      </div>
+      <div style={{ marginTop: "0.3rem", fontSize: "1.3rem", fontWeight: 700, color: "var(--text)" }}>
+        {value}
+      </div>
+    </div>
+  );
+}

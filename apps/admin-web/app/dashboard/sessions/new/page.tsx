@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api, ApiError, type Zone, type ParkingSession } from "@/lib/api";
@@ -13,9 +13,16 @@ export default function NewSessionPage() {
   const [vehicles, setVehicles] = useState<Array<{ id: string; plateNumber: string; make?: string; model?: string; userId?: string }>>([]);
   
   const [zoneId, setZoneId] = useState("");
+  const [zoneQuery, setZoneQuery] = useState("");
+  const [showZoneSuggestions, setShowZoneSuggestions] = useState(false);
   const [userId, setUserId] = useState("");
+  const [userQuery, setUserQuery] = useState("");
+  const [showUserSuggestions, setShowUserSuggestions] = useState(false);
   const [vehicleId, setVehicleId] = useState("");
   const [plateNumber, setPlateNumber] = useState("");
+  const [vehicleQuery, setVehicleQuery] = useState("");
+  const [showVehicleSuggestions, setShowVehicleSuggestions] = useState(false);
+  const [showPlateSuggestions, setShowPlateSuggestions] = useState(false);
   const [startedAt, setStartedAt] = useState("");
   const [estimatedEndAt, setEstimatedEndAt] = useState("");
   const [estimatedDuration, setEstimatedDuration] = useState("");
@@ -38,7 +45,10 @@ export default function NewSessionPage() {
     api<Zone[]>("/api/zones")
       .then((list) => {
         setZones(Array.isArray(list) ? list : []);
-        if (Array.isArray(list) && list.length > 0 && !zoneId) setZoneId(list[0].id);
+        if (Array.isArray(list) && list.length > 0 && !zoneId) {
+          setZoneId(list[0].id);
+          setZoneQuery(`${list[0].name} (${list[0].code})`);
+        }
       })
       .catch(() => setZones([]))
       .finally(() => setLoading(false));
@@ -92,6 +102,44 @@ export default function NewSessionPage() {
     }
   }, [startedAt, estimatedDuration, estimatedEndAt, currentTime]);
 
+  const vehicleSuggestions = useMemo(() => {
+    const q = vehicleQuery.trim().toLowerCase();
+    if (!q) return vehicles.slice(0, 10);
+    return vehicles
+      .filter((v) => {
+        const haystack = `${v.plateNumber} ${v.make ?? ""} ${v.model ?? ""}`.toLowerCase();
+        return haystack.includes(q);
+      })
+      .slice(0, 10);
+  }, [vehicleQuery, vehicles]);
+
+  const plateSuggestions = useMemo(() => {
+    const q = plateNumber.trim().toLowerCase();
+    if (!q) return vehicles.slice(0, 10);
+    return vehicles
+      .filter((v) => {
+        const haystack = `${v.plateNumber} ${v.make ?? ""} ${v.model ?? ""}`.toLowerCase();
+        return haystack.includes(q);
+      })
+      .slice(0, 10);
+  }, [plateNumber, vehicles]);
+
+  const zoneSuggestions = useMemo(() => {
+    const q = zoneQuery.trim().toLowerCase();
+    if (!q) return zones.slice(0, 10);
+    return zones
+      .filter((z) => `${z.name} ${z.code}`.toLowerCase().includes(q))
+      .slice(0, 10);
+  }, [zoneQuery, zones]);
+
+  const userSuggestions = useMemo(() => {
+    const q = userQuery.trim().toLowerCase();
+    if (!q) return users.slice(0, 10);
+    return users
+      .filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(q))
+      .slice(0, 10);
+  }, [userQuery, users]);
+
   // Helper functions for time calculations
   const getElapsedTime = () => {
     if (!sessionStartTime) return "00:00:00";
@@ -124,7 +172,11 @@ export default function NewSessionPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!zoneId.trim() || !plateNumber.trim()) return;
+    if (!zoneId.trim()) {
+      setError("Please select a valid zone from the suggestions.");
+      return;
+    }
+    if (!plateNumber.trim()) return;
     setError("");
     setSubmitting(true);
     try {
@@ -182,70 +234,71 @@ export default function NewSessionPage() {
         </p>
       </header>
 
-      {/* Timer Display */}
-      <div className={styles.sessionNewTimer}>
-        <div className={styles.sessionNewTimerSection}>
-          <h3 className={styles.sessionNewTimerTitle}>Session Timer</h3>
-          <div className={styles.sessionNewTimerDisplay}>
-            <div className={styles.sessionNewTimerElapsed}>
-              <span className={styles.sessionNewTimerLabel}>Elapsed Time</span>
-              <span className={`${styles.sessionNewTimerValue} ${styles.sessionNewTimerElapsedValue}`}>
-                {getElapsedTime()}
+      <div className={styles.sessionNewContent}>
+        {/* Timer Display */}
+        <div className={styles.sessionNewTimer}>
+          <div className={styles.sessionNewTimerSection}>
+            <h3 className={styles.sessionNewTimerTitle}>Session Timer</h3>
+            <div className={styles.sessionNewTimerDisplay}>
+              <div className={styles.sessionNewTimerElapsed}>
+                <span className={styles.sessionNewTimerLabel}>Elapsed Time</span>
+                <span className={`${styles.sessionNewTimerValue} ${styles.sessionNewTimerElapsedValue}`}>
+                  {getElapsedTime()}
+                </span>
+              </div>
+              {getTimeRemaining() && (
+                <div className={styles.sessionNewTimerRemaining}>
+                  <span className={styles.sessionNewTimerLabel}>Time Remaining</span>
+                  <span className={`${styles.sessionNewTimerValue} ${
+                    isTimeExpired() ? styles.sessionNewTimerExpired : styles.sessionNewTimerRemainingValue
+                  }`}>
+                    {getTimeRemaining()}
+                  </span>
+                </div>
+              )}
+            </div>
+            {isTimeExpired() && (
+              <div className={styles.sessionNewTimerExpiredAlert}>
+                ⚠️ Time has elapsed! Session should be ended.
+              </div>
+            )}
+          </div>
+          <div className={styles.sessionNewTimerInfo}>
+            <div className={styles.sessionNewTimerInfoItem}>
+              <span className={styles.sessionNewTimerInfoLabel}>Status:</span>
+              <span className={`${styles.sessionNewTimerInfoValue} ${
+                isSessionActive ? styles.sessionNewTimerActive : styles.sessionNewTimerInactive
+              }`}>
+                {isSessionActive ? 'Active' : 'Scheduled'}
               </span>
             </div>
-            {getTimeRemaining() && (
-              <div className={styles.sessionNewTimerRemaining}>
-                <span className={styles.sessionNewTimerLabel}>Time Remaining</span>
-                <span className={`${styles.sessionNewTimerValue} ${
-                  isTimeExpired() ? styles.sessionNewTimerExpired : styles.sessionNewTimerRemainingValue
-                }`}>
-                  {getTimeRemaining()}
+            <div className={styles.sessionNewTimerInfoItem}>
+              <span className={styles.sessionNewTimerInfoLabel}>Current Time:</span>
+              <span className={styles.sessionNewTimerInfoValue}>
+                {currentTime.toLocaleTimeString()}
+              </span>
+            </div>
+            {sessionStartTime && (
+              <div className={styles.sessionNewTimerInfoItem}>
+                <span className={styles.sessionNewTimerInfoLabel}>Start Time:</span>
+                <span className={styles.sessionNewTimerInfoValue}>
+                  {sessionStartTime.toLocaleTimeString()}
+                </span>
+              </div>
+            )}
+            {sessionEndTime && (
+              <div className={styles.sessionNewTimerInfoItem}>
+                <span className={styles.sessionNewTimerInfoLabel}>End Time:</span>
+                <span className={styles.sessionNewTimerInfoValue}>
+                  {sessionEndTime.toLocaleTimeString()}
                 </span>
               </div>
             )}
           </div>
-          {isTimeExpired() && (
-            <div className={styles.sessionNewTimerExpiredAlert}>
-              ⚠️ Time has elapsed! Session should be ended.
-            </div>
-          )}
         </div>
-        <div className={styles.sessionNewTimerInfo}>
-          <div className={styles.sessionNewTimerInfoItem}>
-            <span className={styles.sessionNewTimerInfoLabel}>Status:</span>
-            <span className={`${styles.sessionNewTimerInfoValue} ${
-              isSessionActive ? styles.sessionNewTimerActive : styles.sessionNewTimerInactive
-            }`}>
-              {isSessionActive ? 'Active' : 'Scheduled'}
-            </span>
-          </div>
-          <div className={styles.sessionNewTimerInfoItem}>
-            <span className={styles.sessionNewTimerInfoLabel}>Current Time:</span>
-            <span className={styles.sessionNewTimerInfoValue}>
-              {currentTime.toLocaleTimeString()}
-            </span>
-          </div>
-          {sessionStartTime && (
-            <div className={styles.sessionNewTimerInfoItem}>
-              <span className={styles.sessionNewTimerInfoLabel}>Start Time:</span>
-              <span className={styles.sessionNewTimerInfoValue}>
-                {sessionStartTime.toLocaleTimeString()}
-              </span>
-            </div>
-          )}
-          {sessionEndTime && (
-            <div className={styles.sessionNewTimerInfoItem}>
-              <span className={styles.sessionNewTimerInfoLabel}>End Time:</span>
-              <span className={styles.sessionNewTimerInfoValue}>
-                {sessionEndTime.toLocaleTimeString()}
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
 
-      <div className={styles.sessionNewCard}>
-        <form onSubmit={handleSubmit} className={styles.sessionNewForm}>
+        <div className={styles.sessionNewCard}>
+          <form onSubmit={handleSubmit} className={styles.sessionNewForm}>
           {error && (
             <div className={styles.sessionNewError} role="alert">
               {error}
@@ -253,90 +306,230 @@ export default function NewSessionPage() {
           )}
 
           <div className={styles.sessionNewFields}>
-            <div className={styles.sessionNewField}>
+            <div className={`${styles.sessionNewField} ${styles.sessionNewFieldWithAutocomplete}`}>
               <label htmlFor="zone">Zone</label>
-              <select
+              <div className={styles.sessionNewAutocomplete}>
+                <input
                 id="zone"
-                value={zoneId}
-                onChange={(e) => setZoneId(e.target.value)}
-                required
-                className={styles.sessionNewInput}
-              >
-                <option value="">Select zone</option>
-                {zones.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {z.name} ({z.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className={styles.sessionNewField}>
-              <label htmlFor="user">User</label>
-              <select
-                id="user"
-                value={userId}
-                onChange={(e) => setUserId(e.target.value)}
-                className={styles.sessionNewInput}
-              >
-                <option value="">Select user (optional)</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} ({u.email})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className={styles.sessionNewField}>
-              <label htmlFor="vehicle">Vehicle</label>
-              <select
-                id="vehicle"
-                value={vehicleId}
-                onChange={(e) => setVehicleId(e.target.value)}
-                className={styles.sessionNewInput}
-              >
-                <option value="">Select vehicle (optional)</option>
-                {vehicles.map((vehicle) => (
-                  <option key={vehicle.id} value={vehicle.id}>
-                    {vehicle.plateNumber} {vehicle.make && vehicle.model ? `(${vehicle.make} ${vehicle.model})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className={styles.sessionNewField}>
-              <label htmlFor="plate">Plate number</label>
-              <select
-                id="plate"
-                value={plateNumber}
+                type="text"
+                value={zoneQuery}
+                onFocus={() => setShowZoneSuggestions(true)}
+                onBlur={() => {
+                  window.setTimeout(() => setShowZoneSuggestions(false), 120);
+                }}
                 onChange={(e) => {
-                  const selectedPlate = e.target.value;
-                  setPlateNumber(selectedPlate);
-                  
-                  // Auto-populate vehicle if exact match found
-                  const matchingVehicle = vehicles.find(v => v.plateNumber === selectedPlate);
-                  if (matchingVehicle) {
-                    setVehicleId(matchingVehicle.id);
-                    // Auto-populate user if vehicle has owner
-                    if (matchingVehicle.userId) {
-                      setUserId(matchingVehicle.userId);
-                    }
-                  } else {
-                    setVehicleId("");
+                  const value = e.target.value;
+                  setZoneQuery(value);
+                  setShowZoneSuggestions(true);
+                  if (!value.trim()) {
+                    setZoneId("");
                   }
                 }}
                 required
+                placeholder="Search zone by name or code..."
                 className={styles.sessionNewInput}
-              >
-                <option value="">Select plate number</option>
-                {vehicles.map((vehicle, index) => (
-                  <option key={index} value={vehicle.plateNumber}>
-                    {vehicle.plateNumber} {vehicle.make && vehicle.model ? `(${vehicle.make} ${vehicle.model})` : ''}
-                  </option>
-                ))}
-              </select>
-              {plateNumber && vehicles.find(v => v.plateNumber === plateNumber) && (
+              />
+                {showZoneSuggestions && zoneSuggestions.length > 0 && (
+                  <div className={styles.sessionNewSuggestions}>
+                    {zoneSuggestions.map((z) => (
+                      <div
+                        key={z.id}
+                        className={styles.sessionNewSuggestion}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setZoneId(z.id);
+                          setZoneQuery(`${z.name} (${z.code})`);
+                          setShowZoneSuggestions(false);
+                        }}
+                      >
+                        <div className={styles.sessionNewSuggestionPlate}>{z.code}</div>
+                        <div className={styles.sessionNewSuggestionDetails}>{z.name}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className={`${styles.sessionNewField} ${styles.sessionNewFieldWithAutocomplete}`}>
+              <label htmlFor="user">User</label>
+              <div className={styles.sessionNewAutocomplete}>
+                <input
+                id="user"
+                type="text"
+                value={userQuery}
+                onFocus={() => setShowUserSuggestions(true)}
+                onBlur={() => {
+                  window.setTimeout(() => setShowUserSuggestions(false), 120);
+                }}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setUserQuery(value);
+                  setShowUserSuggestions(true);
+                  if (!value.trim()) {
+                    setUserId("");
+                  }
+                }}
+                placeholder="Search user by name or email..."
+                className={styles.sessionNewInput}
+              />
+                {showUserSuggestions && userSuggestions.length > 0 && (
+                  <div className={styles.sessionNewSuggestions}>
+                    {userSuggestions.map((u) => (
+                      <div
+                        key={u.id}
+                        className={styles.sessionNewSuggestion}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setUserId(u.id);
+                          setUserQuery(`${u.name} (${u.email})`);
+                          setShowUserSuggestions(false);
+                        }}
+                      >
+                        <div className={styles.sessionNewSuggestionPlate}>{u.name}</div>
+                        <div className={styles.sessionNewSuggestionDetails}>{u.email}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className={`${styles.sessionNewField} ${styles.sessionNewFieldWithAutocomplete}`}>
+              <label htmlFor="vehicle">Vehicle</label>
+              <div className={styles.sessionNewAutocomplete}>
+                <input
+                id="vehicle"
+                type="text"
+                value={vehicleQuery}
+                onFocus={() => setShowVehicleSuggestions(true)}
+                onBlur={() => {
+                  window.setTimeout(() => setShowVehicleSuggestions(false), 120);
+                }}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setVehicleQuery(value);
+                  setShowVehicleSuggestions(true);
+                  if (!value.trim()) {
+                    setVehicleId("");
+                  }
+                }}
+                placeholder="Search vehicle by plate, make, model..."
+                className={styles.sessionNewInput}
+              />
+                {showVehicleSuggestions && vehicleSuggestions.length > 0 && (
+                  <div className={styles.sessionNewSuggestions}>
+                    {vehicleSuggestions.map((vehicle) => (
+                      <div
+                        key={vehicle.id}
+                        className={styles.sessionNewSuggestion}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setVehicleId(vehicle.id);
+                          setVehicleQuery(
+                            `${vehicle.plateNumber}${
+                              vehicle.make && vehicle.model ? ` (${vehicle.make} ${vehicle.model})` : ""
+                            }`
+                          );
+                          setPlateNumber(vehicle.plateNumber);
+                          if (vehicle.userId) {
+                            setUserId(vehicle.userId);
+                            const linkedUser = users.find((u) => u.id === vehicle.userId);
+                            if (linkedUser) {
+                              setUserQuery(`${linkedUser.name} (${linkedUser.email})`);
+                            }
+                          }
+                          setShowVehicleSuggestions(false);
+                        }}
+                      >
+                        <div className={styles.sessionNewSuggestionPlate}>{vehicle.plateNumber}</div>
+                        <div className={styles.sessionNewSuggestionDetails}>
+                          {vehicle.make && vehicle.model ? `${vehicle.make} ${vehicle.model}` : "Vehicle in system"}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className={`${styles.sessionNewField} ${styles.sessionNewFieldWithAutocomplete}`}>
+              <label htmlFor="plate">Plate number</label>
+              <div className={styles.sessionNewAutocomplete}>
+                <input
+                id="plate"
+                type="text"
+                value={plateNumber}
+                onChange={(e) => {
+                  const selectedPlate = e.target.value.toUpperCase();
+                  setPlateNumber(selectedPlate);
+                  setShowPlateSuggestions(true);
+
+                  const matchingVehicle = vehicles.find((v) => v.plateNumber === selectedPlate);
+                  if (matchingVehicle) {
+                    setVehicleId(matchingVehicle.id);
+                    setVehicleQuery(
+                      `${matchingVehicle.plateNumber}${
+                        matchingVehicle.make && matchingVehicle.model
+                          ? ` (${matchingVehicle.make} ${matchingVehicle.model})`
+                          : ""
+                      }`
+                    );
+                    if (matchingVehicle.userId) {
+                      setUserId(matchingVehicle.userId);
+                      const linkedUser = users.find((u) => u.id === matchingVehicle.userId);
+                      if (linkedUser) {
+                        setUserQuery(`${linkedUser.name} (${linkedUser.email})`);
+                      }
+                    }
+                  } else {
+                    setVehicleId("");
+                    setVehicleQuery("");
+                  }
+                }}
+                onFocus={() => setShowPlateSuggestions(true)}
+                onBlur={() => {
+                  window.setTimeout(() => setShowPlateSuggestions(false), 120);
+                }}
+                required
+                placeholder="Search/select plate number..."
+                className={styles.sessionNewInput}
+              />
+                {showPlateSuggestions && plateSuggestions.length > 0 && (
+                  <div className={styles.sessionNewSuggestions}>
+                    {plateSuggestions.map((vehicle) => (
+                      <div
+                        key={vehicle.id}
+                        className={styles.sessionNewSuggestion}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setPlateNumber(vehicle.plateNumber);
+                          setVehicleId(vehicle.id);
+                          setVehicleQuery(
+                            `${vehicle.plateNumber}${
+                              vehicle.make && vehicle.model ? ` (${vehicle.make} ${vehicle.model})` : ""
+                            }`
+                          );
+                          if (vehicle.userId) {
+                            setUserId(vehicle.userId);
+                            const linkedUser = users.find((u) => u.id === vehicle.userId);
+                            if (linkedUser) {
+                              setUserQuery(`${linkedUser.name} (${linkedUser.email})`);
+                            }
+                          }
+                          setShowPlateSuggestions(false);
+                        }}
+                      >
+                        <div className={styles.sessionNewSuggestionPlate}>{vehicle.plateNumber}</div>
+                        <div className={styles.sessionNewSuggestionDetails}>
+                          {vehicle.make && vehicle.model ? `${vehicle.make} ${vehicle.model}` : "Vehicle in system"}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {plateNumber && vehicles.find((v) => v.plateNumber === plateNumber) && (
                 <span className={styles.sessionNewSuccess}>
                   ✓ Vehicle found in system
                 </span>
@@ -440,7 +633,8 @@ export default function NewSessionPage() {
               Cancel
             </Link>
           </div>
-        </form>
+          </form>
+        </div>
       </div>
 
       {zones.length === 0 && (

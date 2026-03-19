@@ -33,7 +33,7 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
   List<String> _savedPlates = [];
   String? _prebookZoneId;
   String? _prebookPlate;
-  int _prebookDurationMinutes = 60;
+  int _prebookDurationMinutes = 30;
   bool _prebookBusy = false;
 
   bool _isActiveSessionRecord(Map<String, dynamic> s) {
@@ -549,7 +549,7 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
   }
 
   Future<void> _checkInPrebook(Map<String, dynamic> prebook) async {
-    final duration = (prebook['durationMinutes'] as num?)?.toInt() ?? 60;
+    final duration = (prebook['durationMinutes'] as num?)?.toInt() ?? 30;
     final amountCents = _amountFromMinutes(duration);
     final method = await _pickCheckinPaymentMethod(amountCents);
     if (method == null) return;
@@ -833,13 +833,14 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
                           isExpanded: true,
                           borderRadius: BorderRadius.circular(12),
                           items: const [
+                            DropdownMenuItem(value: 30, child: Text('0h 30m')),
                             DropdownMenuItem(value: 60, child: Text('1h 00m')),
                             DropdownMenuItem(value: 90, child: Text('1h 30m')),
                             DropdownMenuItem(value: 120, child: Text('2h 00m')),
                             DropdownMenuItem(value: 150, child: Text('2h 30m')),
                             DropdownMenuItem(value: 180, child: Text('3h 00m')),
                           ],
-                          onChanged: (v) => setState(() => _prebookDurationMinutes = v ?? 60),
+                          onChanged: (v) => setState(() => _prebookDurationMinutes = v ?? 30),
                           decoration: const InputDecoration(
                             labelText: 'Duration',
                             border: OutlineInputBorder(),

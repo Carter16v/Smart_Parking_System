@@ -6,6 +6,17 @@ import { api, ApiError, type Violation, type Zone } from "@/lib/api";
 
 const STATUS_OPTIONS = ["OPEN", "REVIEWED", "APPROVED", "PAID", "ESCALATED"] as const;
 const VIOLATION_TYPES = ["No Payment", "Overstay", "Wrong Zone"] as const;
+const recordViolationButtonStyle: React.CSSProperties = {
+  padding: "0.58rem 1rem",
+  borderRadius: "10px",
+  border: "1px solid #b91c1c",
+  background: "linear-gradient(180deg, #ef4444 0%, #dc2626 100%)",
+  color: "white",
+  fontWeight: 700,
+  fontSize: "0.9rem",
+  letterSpacing: "0.01em",
+  boxShadow: "0 8px 18px rgba(220, 38, 38, 0.24)",
+};
 
 function getAllowedStatusTransitions(current: string): string[] {
   switch (current) {
@@ -203,7 +214,7 @@ export default function ViolationsPage() {
         <h1 style={{ margin: 0, fontSize: "1.5rem", fontWeight: 700 }}>Violations</h1>
         <button
           type="button"
-          className="btn-primary"
+          style={recordViolationButtonStyle}
           onClick={() => setCreateOpen(true)}
         >
           Record Violation
@@ -474,57 +485,149 @@ export default function ViolationsPage() {
               width: "min(560px, 100%)",
               background: "var(--surface)",
               border: "1px solid var(--border)",
-              borderRadius: "12px",
-              boxShadow: "var(--shadow)",
-              padding: "1rem",
+              borderRadius: "14px",
+              boxShadow: "var(--shadow-md)",
+              padding: "1.1rem",
             }}
           >
-            <h2 style={{ margin: "0 0 0.5rem", fontSize: "1.125rem", fontWeight: 700 }}>Record violation</h2>
-            <p style={{ margin: "0 0 1rem", color: "var(--text-muted)", fontSize: "0.9rem" }}>
-              Use this to create a violation by zone and plate number.
-            </p>
-            <div style={{ display: "grid", gap: "0.75rem" }}>
-              <select
-                value={createForm.zoneId}
-                onChange={(e) => setCreateForm((f) => ({ ...f, zoneId: e.target.value }))}
-                style={{ padding: "0.55rem 0.7rem", border: "1px solid var(--border)", borderRadius: "8px", background: "var(--surface)", color: "var(--text)" }}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                justifyContent: "space-between",
+                gap: "0.75rem",
+                marginBottom: "1rem",
+              }}
+            >
+              <div>
+                <h2 style={{ margin: "0 0 0.35rem", fontSize: "1.125rem", fontWeight: 700 }}>Record violation</h2>
+                <p style={{ margin: 0, color: "var(--text-muted)", fontSize: "0.9rem" }}>
+                  Capture a new violation with zone, plate, type and reason.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !creating && setCreateOpen(false)}
+                disabled={creating}
+                aria-label="Close record violation dialog"
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  border: "1px solid var(--border)",
+                  background: "var(--surface)",
+                  color: "var(--text-muted)",
+                  fontSize: "1rem",
+                  lineHeight: 1,
+                }}
               >
-                {zones.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {z.code} • {z.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                value={createForm.plateNumber}
-                onChange={(e) => setCreateForm((f) => ({ ...f, plateNumber: e.target.value.toUpperCase() }))}
-                placeholder="Plate number"
-                style={{ padding: "0.55rem 0.7rem", border: "1px solid var(--border)", borderRadius: "8px", background: "var(--surface)", color: "var(--text)" }}
-              />
-              <select
-                value={createForm.violationType}
-                onChange={(e) => setCreateForm((f) => ({ ...f, violationType: e.target.value }))}
-                style={{ padding: "0.55rem 0.7rem", border: "1px solid var(--border)", borderRadius: "8px", background: "var(--surface)", color: "var(--text)" }}
-              >
-                {VIOLATION_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-              <textarea
-                rows={3}
-                value={createForm.reason}
-                onChange={(e) => setCreateForm((f) => ({ ...f, reason: e.target.value }))}
-                placeholder="Reason"
-                style={{ padding: "0.55rem 0.7rem", border: "1px solid var(--border)", borderRadius: "8px", background: "var(--surface)", color: "var(--text)", resize: "vertical" }}
-              />
+                ×
+              </button>
             </div>
-            <div style={{ marginTop: "0.9rem", display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
-              <button type="button" onClick={() => setCreateOpen(false)} disabled={creating}>
+            <div style={{ display: "grid", gap: "0.85rem" }}>
+              <div style={{ display: "grid", gap: "0.4rem" }}>
+                <label style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--text-secondary)" }}>
+                  Zone
+                </label>
+                <select
+                  value={createForm.zoneId}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, zoneId: e.target.value }))}
+                  style={{
+                    padding: "0.6rem 0.75rem",
+                    border: "1px solid var(--border)",
+                    borderRadius: "10px",
+                    background: "var(--surface)",
+                    color: "var(--text)",
+                  }}
+                >
+                  {zones.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.code} - {z.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ display: "grid", gap: "0.4rem" }}>
+                <label style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--text-secondary)" }}>
+                  Plate number
+                </label>
+                <input
+                  value={createForm.plateNumber}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, plateNumber: e.target.value.toUpperCase() }))}
+                  placeholder="e.g. ABZ 1234"
+                  style={{
+                    padding: "0.6rem 0.75rem",
+                    border: "1px solid var(--border)",
+                    borderRadius: "10px",
+                    background: "var(--surface)",
+                    color: "var(--text)",
+                  }}
+                />
+              </div>
+              <div style={{ display: "grid", gap: "0.4rem" }}>
+                <label style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--text-secondary)" }}>
+                  Violation type
+                </label>
+                <select
+                  value={createForm.violationType}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, violationType: e.target.value }))}
+                  style={{
+                    padding: "0.6rem 0.75rem",
+                    border: "1px solid var(--border)",
+                    borderRadius: "10px",
+                    background: "var(--surface)",
+                    color: "var(--text)",
+                  }}
+                >
+                  {VIOLATION_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ display: "grid", gap: "0.4rem" }}>
+                <label style={{ fontSize: "0.84rem", fontWeight: 600, color: "var(--text-secondary)" }}>
+                  Reason
+                </label>
+                <textarea
+                  rows={4}
+                  value={createForm.reason}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, reason: e.target.value }))}
+                  placeholder="Explain what happened..."
+                  style={{
+                    padding: "0.6rem 0.75rem",
+                    border: "1px solid var(--border)",
+                    borderRadius: "10px",
+                    background: "var(--surface)",
+                    color: "var(--text)",
+                    resize: "vertical",
+                  }}
+                />
+              </div>
+            </div>
+            <div style={{ marginTop: "1rem", display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                disabled={creating}
+                style={{
+                  padding: "0.55rem 0.95rem",
+                  borderRadius: "10px",
+                  border: "1px solid var(--border)",
+                  background: "var(--surface)",
+                  color: "var(--text-secondary)",
+                  fontWeight: 600,
+                }}
+              >
                 Cancel
               </button>
-              <button type="button" className="btn-primary" onClick={createViolationDirectly} disabled={creating}>
+              <button
+                type="button"
+                style={recordViolationButtonStyle}
+                onClick={createViolationDirectly}
+                disabled={creating}
+              >
                 {creating ? "Recording..." : "Record"}
               </button>
             </div>

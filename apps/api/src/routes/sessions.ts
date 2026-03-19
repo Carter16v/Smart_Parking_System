@@ -297,7 +297,7 @@ sessionsRouter.post("/", adminMarshalMotorist, async (req, res) => {
 const prebookBody = z.object({
   zoneId: z.string().min(1),
   plateNumber: z.string().min(3).max(20),
-  durationMinutes: z.number().int().min(60).max(24 * 60),
+  durationMinutes: z.number().int().min(BILLING_UNIT_MINUTES).max(24 * 60),
 });
 
 const prebookCheckinBody = z.object({

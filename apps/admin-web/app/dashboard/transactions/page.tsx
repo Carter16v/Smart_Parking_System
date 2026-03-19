@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { api, ApiError, getToken, type TransactionsResponse, type TransactionRecord } from "@/lib/api";
 
 const getBase = () => process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const PAGE_SIZE = 10;
 
 export default function TransactionsPage() {
   const [data, setData] = useState<TransactionsResponse | null>(null);
@@ -41,6 +43,7 @@ export default function TransactionsPage() {
     clientSecret: string | null;
     status: string;
   }>(null);
+  const [currentPage, setCurrentPage] = useState(1);
 
   function load() {
     setLoading(true);
@@ -59,6 +62,7 @@ export default function TransactionsPage() {
   }
 
   useEffect(() => {
+    setCurrentPage(1);
     load();
   }, [statusFilter, fromDate, toDate]);
 
@@ -120,6 +124,9 @@ export default function TransactionsPage() {
   const successCount = success.length;
   const failedCount = failed.length;
   const successAmountCents = success.reduce((sum, t) => sum + t.amountCents, 0);
+  const totalPages = Math.max(1, Math.ceil(tx.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedTx = tx.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <div>
@@ -209,66 +216,153 @@ export default function TransactionsPage() {
       {data && data.transactions.length === 0 ? (
         <p style={{ color: "var(--text-muted)" }}>No transactions yet. Transactions are created when payments are processed.</p>
       ) : data ? (
-        <div style={{ border: "1px solid var(--border)", borderRadius: "10px", overflow: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "600px" }}>
-            <thead>
-              <tr style={{ background: "var(--surface)" }}>
-                <th style={thStyle}>Date</th>
-                <th style={thStyle}>Zone</th>
-                <th style={thStyle}>Plate</th>
-                <th style={thStyle}>Amount</th>
-                <th style={thStyle}>Status</th>
-                <th style={thStyle}>Ref</th>
-                <th style={thStyle}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.transactions.map((t) => (
-                <tr key={t.id} style={{ borderTop: "1px solid var(--border)" }}>
-                  <td style={tdStyle}>{new Date(t.createdAt).toLocaleString()}</td>
-                  <td style={tdStyle}>{t.session?.zone?.code ?? "-"}</td>
-                  <td style={tdStyle}>{t.session?.plateNumber ?? "-"}</td>
-                  <td style={tdStyle}>${(t.amountCents / 100).toFixed(2)}</td>
-                  <td style={tdStyle}>
-                    <span style={{ color: t.status === "SUCCESS" ? "var(--success)" : "var(--danger)", fontWeight: 500 }}>
-                      {t.status}
-                    </span>
-                  </td>
-                  <td style={{ ...tdStyle, fontSize: "0.8rem" }}>{(t.gatewayRef ?? "-").slice(0, 12)}</td>
-                  <td style={tdStyle}>
-                    <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-                      <button type="button" onClick={() => { setReconcileTx(t); setReconcileStatus(t.status); setReconcileAmount(String(t.amountCents)); }} style={{ ...exportBtnStyle, padding: "0.25rem 0.5rem" }}>Reconcile</button>
-                      {(t.status === "FAILED" || t.status === "PENDING") && (
-                        <button
-                          type="button"
-                          disabled={retryingId === t.id}
-                          onClick={async () => {
-                            setRetryingId(t.id);
-                            setError("");
-                            try {
-                              await api(`/api/payments/retry/${t.id}`, {
-                                method: "POST",
-                                headers: { "Idempotency-Key": `retry-${t.id}` },
-                              });
-                              load();
-                            } catch (err) {
-                              setError(err instanceof ApiError ? err.message : "Retry failed");
-                            } finally {
-                              setRetryingId(null);
-                            }
-                          }}
-                          style={{ ...exportBtnStyle, padding: "0.25rem 0.5rem" }}
-                        >
-                          {retryingId === t.id ? "Retrying…" : "Retry"}
-                        </button>
-                      )}
-                    </div>
-                  </td>
+        <>
+          <div style={{ border: "1px solid var(--border)", borderRadius: "10px", overflow: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: "600px" }}>
+              <thead>
+                <tr style={{ background: "var(--surface)" }}>
+                  <th style={thStyle}>Date</th>
+                  <th style={thStyle}>Zone</th>
+                  <th style={thStyle}>Plate</th>
+                  <th style={thStyle}>Amount</th>
+                  <th style={thStyle}>Status</th>
+                  <th style={thStyle}>Ref</th>
+                  <th style={thStyle}>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {paginatedTx.map((t) => (
+                  <tr key={t.id} style={{ borderTop: "1px solid var(--border)" }}>
+                    <td style={tdStyle}>{new Date(t.createdAt).toLocaleString()}</td>
+                    <td style={tdStyle}>
+                      {t.session?.zone?.id ? (
+                        <Link
+                          href={`/dashboard/zones/${encodeURIComponent(t.session.zone.id)}`}
+                          style={{ color: "var(--accent)", textDecoration: "none", fontWeight: 600 }}
+                        >
+                          {t.session?.zone?.code ?? "-"}
+                        </Link>
+                      ) : (
+                        t.session?.zone?.code ?? "-"
+                      )}
+                    </td>
+                    <td style={tdStyle}>
+                      {t.session?.plateNumber ? (
+                        <Link
+                          href={`/dashboard/plates/${encodeURIComponent(t.session.plateNumber)}`}
+                          style={{ color: "var(--accent)", textDecoration: "none", fontWeight: 600 }}
+                        >
+                          {t.session.plateNumber}
+                        </Link>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                    <td style={tdStyle}>${(t.amountCents / 100).toFixed(2)}</td>
+                    <td style={tdStyle}>
+                      <span style={{ color: t.status === "SUCCESS" ? "var(--success)" : "var(--danger)", fontWeight: 500 }}>
+                        {t.status}
+                      </span>
+                    </td>
+                    <td style={{ ...tdStyle, fontSize: "0.8rem" }}>{(t.gatewayRef ?? "-").slice(0, 12)}</td>
+                    <td style={tdStyle}>
+                      <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                        <button type="button" onClick={() => { setReconcileTx(t); setReconcileStatus(t.status); setReconcileAmount(String(t.amountCents)); }} style={{ ...exportBtnStyle, padding: "0.25rem 0.5rem" }}>Reconcile</button>
+                        {(t.status === "FAILED" || t.status === "PENDING") && (
+                          <button
+                            type="button"
+                            disabled={retryingId === t.id}
+                            onClick={async () => {
+                              setRetryingId(t.id);
+                              setError("");
+                              try {
+                                await api(`/api/payments/retry/${t.id}`, {
+                                  method: "POST",
+                                  headers: { "Idempotency-Key": `retry-${t.id}` },
+                                });
+                                load();
+                              } catch (err) {
+                                setError(err instanceof ApiError ? err.message : "Retry failed");
+                              } finally {
+                                setRetryingId(null);
+                              }
+                            }}
+                            style={{ ...exportBtnStyle, padding: "0.25rem 0.5rem" }}
+                          >
+                            {retryingId === t.id ? "Retrying…" : "Retry"}
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div
+            style={{
+              marginTop: "0.75rem",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "0.75rem",
+              flexWrap: "wrap",
+            }}
+          >
+            <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+              Page {safePage} of {totalPages} •{" "}
+              {tx.length === 0
+                ? "0"
+                : `${(safePage - 1) * PAGE_SIZE + 1}-${Math.min(safePage * PAGE_SIZE, tx.length)}`}{" "}
+              of {tx.length} transactions
+            </span>
+            <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={safePage <= 1}
+                style={exportBtnStyle}
+              >
+                Prev
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                .map((p, idx, arr) => {
+                  const prev = arr[idx - 1];
+                  return (
+                    <span key={p} style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                      {prev != null && p - prev > 1 && (
+                        <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>…</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setCurrentPage(p)}
+                        style={{
+                          ...exportBtnStyle,
+                          minWidth: 34,
+                          padding: "0.35rem 0.5rem",
+                          background: p === safePage ? "var(--accent-soft)" : exportBtnStyle.background,
+                          border: `1px solid ${p === safePage ? "var(--accent)" : "var(--border)"}`,
+                          color: p === safePage ? "var(--accent)" : exportBtnStyle.color,
+                          fontWeight: p === safePage ? 700 : 500,
+                        }}
+                      >
+                        {p}
+                      </button>
+                    </span>
+                  );
+                })}
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage >= totalPages}
+                style={exportBtnStyle}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </>
       ) : null}
 
       {reconcileTx && (

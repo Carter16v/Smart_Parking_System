@@ -26,6 +26,7 @@ import {
   type PricingScenarioResponse,
   type OccupancySnapshotEntry,
 } from "@/lib/api";
+import styles from "./page.module.css";
 
 const CHART_COLORS = ["#0ea5e9", "#0284c7", "#0369a1", "#075985", "#0c4a6e", "#64748b"];
 const STATUS_COLORS: Record<string, string> = {
@@ -168,20 +169,19 @@ export default function DashboardPage() {
   })();
 
   return (
-    <div>
-      <h1 style={{ margin: "0 0 1.5rem", fontSize: "1.5rem", fontWeight: 700 }}>
-        Dashboard
-      </h1>
+    <div className={styles.dashboardPage}>
+      <section className={styles.headerBand}>
+        <div>
+          <h1 className={styles.headerTitle}>Operations Dashboard</h1>
+          <p className={styles.headerSubtitle}>
+            Live parking intelligence, revenue insights, and system health in one view.
+          </p>
+        </div>
+        <span className={styles.headerMeta}>Updated every 30s</span>
+      </section>
 
       {/* Stat cards */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
-          gap: "1rem",
-          marginBottom: "1.5rem",
-        }}
-      >
+      <div className={styles.statsGrid}>
         <StatCard title="Zones" value={summary.zones} />
         <StatCard title="Active sessions" value={summary.activeSessions} />
         {summary.totalAvailableSlots != null && (
@@ -211,8 +211,8 @@ export default function DashboardPage() {
         )}
       </div>
 
-      <div style={{ marginBottom: "1.5rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-        <span style={{ fontSize: "0.875rem", color: "var(--text-muted)", alignSelf: "center" }}>Export:</span>
+      <div className={styles.actionsRow}>
+        <span className={styles.actionsLabel}>Export:</span>
         <ExportCsvButton type="sessions" />
         <ExportCsvButton type="violations" />
         <ExportCsvButton type="revenue" />
@@ -222,7 +222,7 @@ export default function DashboardPage() {
 
       {/* Availability summary */}
       {summary.availabilityCounts && (
-        <div style={{ marginBottom: "1.5rem" }}>
+        <div className={styles.availabilityCard}>
           <ChartCard title="Zone availability (live)">
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
               {(["Available", "Limited", "Almost Full", "Full"] as const).map((key) => {
@@ -253,38 +253,13 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-          gap: "1.5rem",
-          marginBottom: "1.5rem",
-        }}
-      >
+      <div className={`${styles.chartGridTwo} ${styles.sectionSpacingSm}`}>
         <ChartCard title={congestionTitle}>
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.85rem" }}>
-            <span
-              style={{
-                padding: "0.2rem 0.55rem",
-                borderRadius: 999,
-                border: "1px solid var(--border)",
-                background: "var(--bg-subtle)",
-                fontSize: "0.75rem",
-                color: "var(--text-muted)",
-              }}
-            >
+          <div className={styles.pillRow}>
+            <span className={styles.smallPill}>
               Source: {predictionSource}
             </span>
-            <span
-              style={{
-                padding: "0.2rem 0.55rem",
-                borderRadius: 999,
-                border: "1px solid var(--border)",
-                background: "var(--bg-subtle)",
-                fontSize: "0.75rem",
-                color: "var(--text-muted)",
-              }}
-            >
+            <span className={styles.smallPill}>
               Model: {modelVersion}
             </span>
           </div>
@@ -315,29 +290,11 @@ export default function DashboardPage() {
         </ChartCard>
 
         <ChartCard title="Smart recommendations">
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.85rem" }}>
-            <span
-              style={{
-                padding: "0.2rem 0.55rem",
-                borderRadius: 999,
-                border: "1px solid var(--border)",
-                background: "var(--bg-subtle)",
-                fontSize: "0.75rem",
-                color: "var(--text-muted)",
-              }}
-            >
+          <div className={styles.pillRow}>
+            <span className={styles.smallPill}>
               Source: {predictionSource}
             </span>
-            <span
-              style={{
-                padding: "0.2rem 0.55rem",
-                borderRadius: 999,
-                border: "1px solid var(--border)",
-                background: "var(--bg-subtle)",
-                fontSize: "0.75rem",
-                color: "var(--text-muted)",
-              }}
-            >
+            <span className={styles.smallPill}>
               Model: {modelVersion}
             </span>
           </div>
@@ -404,20 +361,24 @@ export default function DashboardPage() {
         )}
       </ChartCard>
 
-      <ChartCard title="Dynamic pricing simulation" style={{ marginTop: "1.5rem", marginBottom: "1.5rem" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", marginBottom: "1rem" }}>
+      <ChartCard title="Dynamic pricing simulation" className={styles.sectionSpacingMd}>
+        <div className={styles.scenarioControls}>
           <NumberInput label="Demand" value={simInput.demandMultiplier} min={0.5} max={3} step={0.1} onChange={(v) => setSimInput((p) => ({ ...p, demandMultiplier: v }))} />
           <NumberInput label="Event" value={simInput.eventFactor} min={0.5} max={2} step={0.1} onChange={(v) => setSimInput((p) => ({ ...p, eventFactor: v }))} />
           <NumberInput label="Weather" value={simInput.weatherFactor} min={0.5} max={2} step={0.1} onChange={(v) => setSimInput((p) => ({ ...p, weatherFactor: v }))} />
-          <select value={simInput.rounding} onChange={(e) => setSimInput((p) => ({ ...p, rounding: e.target.value as "per_minute" | "per_5_minutes" }))}>
+          <select
+            className={styles.roundingSelect}
+            value={simInput.rounding}
+            onChange={(e) => setSimInput((p) => ({ ...p, rounding: e.target.value as "per_minute" | "per_5_minutes" }))}
+          >
             <option value="per_minute">Per minute</option>
             <option value="per_5_minutes">Per 5 minutes</option>
           </select>
-          <label style={{ fontSize: "0.875rem", display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+          <label className={styles.peakPricingToggle}>
             <input type="checkbox" checked={simInput.usePeakPricing} onChange={(e) => setSimInput((p) => ({ ...p, usePeakPricing: e.target.checked }))} />
             Peak pricing
           </label>
-          <button type="button" className="btn-primary" onClick={runScenario} disabled={simLoading}>
+          <button type="button" className={styles.runScenarioBtn} onClick={runScenario} disabled={simLoading}>
             {simLoading ? "Simulating..." : "Run scenario"}
           </button>
         </div>
@@ -442,14 +403,7 @@ export default function DashboardPage() {
       </ChartCard>
 
       {/* Daily revenue + Gauge + Peak hours */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-          gap: "1.5rem",
-          marginBottom: "1.5rem",
-        }}
-      >
+      <div className={`${styles.chartGridWide} ${styles.sectionSpacingMd}`}>
         <ChartCard title="Daily revenue (last 7 days)">
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={revenueByDay} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -537,14 +491,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Pie & Doughnut */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-          gap: "1.5rem",
-          marginBottom: "1.5rem",
-        }}
-      >
+      <div className={`${styles.chartGridThree} ${styles.sectionSpacingMd}`}>
         <ChartCard title="Violations by reason (Pie)">
           {violationsByReason.length === 0 ? (
             <EmptyChart height={260} text="No violations recorded" />
@@ -654,7 +601,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Zone occupancy heatmap (spatial) */}
-      <ChartCard title="Zone occupancy heatmap (spatial)" style={{ marginBottom: "1.5rem" }}>
+      <ChartCard title="Zone occupancy heatmap (spatial)" className={styles.sectionSpacingMd}>
         <p style={{ fontSize: "0.8125rem", color: "var(--text-muted)", margin: "0 0 1rem" }}>
           Each cell is a zone; color intensity = current occupancy (active sessions / capacity).
         </p>
@@ -730,13 +677,7 @@ export default function DashboardPage() {
       </ChartCard>
 
       {/* Sessions trend (area) + Sessions by zone bar */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-          gap: "1.5rem",
-        }}
-      >
+      <div className={`${styles.chartGridTwo} ${styles.sectionSpacingLg}`}>
         <ChartCard title="Sessions (last 7 days)">
           <ResponsiveContainer width="100%" height={260}>
             <AreaChart data={sessionsByDay} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -879,43 +820,14 @@ function StatCard({
 }) {
   const display = isText ? value : Number(value).toLocaleString();
   return (
-    <div
-      style={{
-        background:
-          "radial-gradient(circle at 0 0, rgba(56,189,248,0.16), transparent 55%) , var(--surface)",
-        border: "1px solid var(--border)",
-        borderRadius: "12px",
-        padding: "1rem 1.1rem",
-        boxShadow: "var(--shadow)",
-        display: "flex",
-        flexDirection: "column",
-        gap: "0.4rem",
-      }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>
-          {title}
-        </div>
-        <div
-          style={{
-            width: 26,
-            height: 26,
-            borderRadius: "999px",
-            background: "rgba(15,23,42,0.06)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: "0.75rem",
-            color: "var(--text-muted)",
-            fontWeight: 600,
-          }}
-        >
+    <div className={styles.statCard}>
+      <div className={styles.statHeader}>
+        <div className={styles.statTitle}>{title}</div>
+        <div className={styles.statBadge}>
           {String(title.charAt(0)).toUpperCase()}
         </div>
       </div>
-      <div style={{ fontSize: "1.6rem", fontWeight: 650, color: "var(--text)", letterSpacing: "-0.03em" }}>
-        {display}
-      </div>
+      <div className={styles.statValue}>{display}</div>
     </div>
   );
 }
@@ -924,25 +836,21 @@ function ChartCard({
   title,
   children,
   style,
+  className,
 }: {
   title: string;
   children: React.ReactNode;
   style?: React.CSSProperties;
+  className?: string;
 }) {
   return (
     <div
+      className={`${styles.chartCard}${className ? ` ${className}` : ""}`}
       style={{
-        background: "var(--surface)",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--radius)",
-        padding: "1.25rem",
-        boxShadow: "var(--shadow)",
         ...style,
       }}
     >
-      <h2 style={{ fontSize: "1rem", fontWeight: 600, margin: "0 0 1rem", color: "var(--text)" }}>
-        {title}
-      </h2>
+      <h2 className={styles.chartTitle}>{title}</h2>
       {children}
     </div>
   );
@@ -975,15 +883,7 @@ function ExportCsvButton({ type }: { type: "sessions" | "violations" | "revenue"
     <button
       type="button"
       onClick={download}
-      style={{
-        padding: "0.35rem 0.65rem",
-        fontSize: "0.8125rem",
-        background: "var(--bg-subtle)",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--radius)",
-        color: "var(--text)",
-        fontWeight: 500,
-      }}
+      className={styles.exportButton}
     >
       {labels[type]}
     </button>
@@ -1011,15 +911,7 @@ function ExportPdfButton() {
     <button
       type="button"
       onClick={download}
-      style={{
-        padding: "0.35rem 0.65rem",
-        fontSize: "0.8125rem",
-        background: "var(--bg-subtle)",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--radius)",
-        color: "var(--text)",
-        fontWeight: 500,
-      }}
+      className={styles.exportButton}
     >
       Revenue PDF
     </button>
@@ -1042,7 +934,7 @@ function NumberInput({
   onChange: (value: number) => void;
 }) {
   return (
-    <label style={{ display: "inline-flex", flexDirection: "column", fontSize: "0.8rem", color: "var(--text-muted)" }}>
+    <label className={styles.numberLabel}>
       {label}
       <input
         type="number"
@@ -1051,15 +943,7 @@ function NumberInput({
         max={max}
         step={step}
         onChange={(e) => onChange(Number(e.target.value))}
-        style={{
-          marginTop: 4,
-          padding: "0.35rem 0.5rem",
-          border: "1px solid var(--border)",
-          borderRadius: "var(--radius)",
-          background: "var(--surface)",
-          color: "var(--text)",
-          width: 92,
-        }}
+        className={styles.numberInput}
       />
     </label>
   );
