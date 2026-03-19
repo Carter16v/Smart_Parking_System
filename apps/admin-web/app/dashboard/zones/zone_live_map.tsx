@@ -8,6 +8,11 @@ type ZoneLiveMapProps = {
   scoreByZoneId: Record<string, number>;
 };
 
+const LeafletMapContainer = MapContainer as any;
+const LeafletTileLayer = TileLayer as any;
+const LeafletCircleMarker = CircleMarker as any;
+const LeafletTooltip = Tooltip as any;
+
 function markerColor(score: number): string {
   if (score >= 85) return "#ef4444";
   if (score >= 65) return "#f97316";
@@ -29,33 +34,32 @@ export function ZoneLeafletMap({ zones, scoreByZoneId }: ZoneLiveMapProps) {
     return <p style={{ color: "var(--text-muted)", margin: 0 }}>No zone coordinates found to render map.</p>;
   }
 
-  const center: [number, number] =
-    points.length === 1
-      ? [points[0].lat, points[0].lng]
-      : [
-          points.reduce((sum, p) => sum + p.lat, 0) / points.length,
-          points.reduce((sum, p) => sum + p.lng, 0) / points.length,
-        ];
+  const minLat = Math.min(...points.map((p) => p.lat));
+  const minLng = Math.min(...points.map((p) => p.lng));
+  const maxLat = Math.max(...points.map((p) => p.lat));
+  const maxLng = Math.max(...points.map((p) => p.lng));
 
-  const bounds: [[number, number], [number, number]] | undefined =
-    points.length > 1
-      ? [
-          [Math.min(...points.map((p) => p.lat)), Math.min(...points.map((p) => p.lng))],
-          [Math.max(...points.map((p) => p.lat)), Math.max(...points.map((p) => p.lng))],
-        ]
-      : undefined;
+  // Keep bounds valid even for a single point.
+  const hasArea = minLat !== maxLat || minLng !== maxLng;
+  const pad = 0.0025;
+  const bounds: [[number, number], [number, number]] = hasArea
+    ? [
+        [minLat, minLng],
+        [maxLat, maxLng],
+      ]
+    : [
+        [minLat - pad, minLng - pad],
+        [maxLat + pad, maxLng + pad],
+      ];
 
   return (
     <div style={{ position: "relative", height: 360, borderRadius: 10, overflow: "hidden" }}>
-      <MapContainer
-        center={center}
-        zoom={8}
+      <LeafletMapContainer
         bounds={bounds}
         boundsOptions={{ padding: [48, 48], maxZoom: 11 }}
-        scrollWheelZoom
         style={{ height: "100%", width: "100%" }}
       >
-        <TileLayer
+        <LeafletTileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
@@ -63,7 +67,7 @@ export function ZoneLeafletMap({ zones, scoreByZoneId }: ZoneLiveMapProps) {
           const score = scoreByZoneId[zone.id] ?? zone.occupancyPercent ?? 0;
           const color = markerColor(score);
           return (
-            <CircleMarker
+            <LeafletCircleMarker
               key={zone.id}
               center={[lat, lng]}
               radius={8}
@@ -74,18 +78,18 @@ export function ZoneLeafletMap({ zones, scoreByZoneId }: ZoneLiveMapProps) {
                 fillOpacity: 0.95,
               }}
             >
-              <Tooltip direction="top" offset={[0, -8]} opacity={1}>
+              <LeafletTooltip direction="top" offset={[0, -8]} opacity={1}>
                 <div style={{ fontSize: "0.78rem", lineHeight: 1.35 }}>
                   <strong>{zone.code}</strong>
                   <div>{zone.name}</div>
                   <div>Occupancy: {zone.occupancyPercent ?? 0}%</div>
                   <div>Congestion: {Math.round(score)}</div>
                 </div>
-              </Tooltip>
-            </CircleMarker>
+              </LeafletTooltip>
+            </LeafletCircleMarker>
           );
         })}
-      </MapContainer>
+      </LeafletMapContainer>
 
       <div
         style={{
