@@ -13,6 +13,7 @@ import '../features/sessions/presentation/session_history_page.dart';
 import '../features/sessions/presentation/start_session_page.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/transactions/presentation/transaction_history_page.dart';
+import '../features/vehicles/presentation/add_vehicle_page.dart';
 import '../features/vehicles/presentation/vehicles_page.dart';
 import '../features/violations/presentation/violations_page.dart';
 import '../features/wallet/presentation/wallet_page.dart';
@@ -48,6 +49,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/vehicles',
         builder: (context, state) => const VehiclesPage(),
+      ),
+      GoRoute(
+        path: '/vehicles/add',
+        builder: (context, state) => const AddVehiclePage(),
       ),
       GoRoute(
         path: '/session/start',

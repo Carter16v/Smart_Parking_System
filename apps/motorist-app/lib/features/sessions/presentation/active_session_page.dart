@@ -31,6 +31,7 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
   Map<String, dynamic>? _prebook;
   List<Map<String, dynamic>> _zones = [];
   List<String> _savedPlates = [];
+  Map<String, Map<String, dynamic>> _vehicleByPlate = {};
   String? _prebookZoneId;
   String? _prebookPlate;
   int _prebookDurationMinutes = 30;
@@ -74,10 +75,12 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
         dio.get<List<dynamic>>('/api/sessions'),
         dio.get<Map<String, dynamic>>('/api/sessions/prebook'),
         dio.get<List<dynamic>>('/api/zones'),
+        dio.get<List<dynamic>>('/api/vehicles/me'),
       ]);
       final res = responses[0] as Response<List<dynamic>>;
       final prebookRes = responses[1] as Response<Map<String, dynamic>>;
       final zonesRes = responses[2] as Response<List<dynamic>>;
+      final vehiclesRes = responses[3] as Response<List<dynamic>>;
       final sessions = (res.data ?? const []).whereType<Map<String, dynamic>>();
       Map<String, dynamic>? active;
       for (final s in sessions) {
@@ -102,13 +105,28 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
           .where((z) => z['enabled'] != false)
           .toList();
       final savedPlates = await ref.read(secureStorageProvider).readVehiclePlates();
+      final vehicles = (vehiclesRes.data ?? const []).whereType<Map<String, dynamic>>().toList();
+      final fetchedPlates = vehicles
+          .map((v) => (v['plateNumber'] ?? '').toString().trim())
+          .where((plate) => plate.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
+      final vehicleByPlate = <String, Map<String, dynamic>>{};
+      for (final vehicle in vehicles) {
+        final plate = (vehicle['plateNumber'] ?? '').toString().trim();
+        if (plate.isEmpty) continue;
+        vehicleByPlate[plate] = vehicle;
+      }
+      final effectivePlates = fetchedPlates.isNotEmpty ? fetchedPlates : savedPlates;
       if (!mounted) return;
       setState(() {
         _session = active;
         _walletBalanceCents = walletBalance;
         _prebook = prebook;
         _zones = zones;
-        _savedPlates = savedPlates;
+        _savedPlates = effectivePlates;
+        _vehicleByPlate = vehicleByPlate;
         if (_zones.isNotEmpty) {
           final preferred = widget.initialZoneId?.trim();
           final hasPreferred = preferred != null &&
@@ -118,7 +136,7 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
             _prebookZoneId = hasPreferred ? preferred : (_zones.first['id'] ?? '').toString();
           }
         }
-        if (_prebookPlate == null && _savedPlates.isNotEmpty) {
+        if ((_prebookPlate == null || !_savedPlates.contains(_prebookPlate)) && _savedPlates.isNotEmpty) {
           _prebookPlate = _savedPlates.first;
         }
       });
@@ -139,6 +157,12 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
 
   int _normalizePaidMinutes(int minutes) {
     return ((minutes + _billingUnitMinutes - 1) ~/ _billingUnitMinutes) * _billingUnitMinutes;
+  }
+
+  Map<String, dynamic>? _selectedPrebookVehicle() {
+    final plate = (_prebookPlate ?? '').trim();
+    if (plate.isEmpty) return null;
+    return _vehicleByPlate[plate];
   }
 
   int _amountFromMinutes(int minutes) {
@@ -853,28 +877,46 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
                             style: TextStyle(color: Colors.black54),
                           )
                         else
-                          DropdownButtonFormField<String>(
-                            value: safePrebookPlate,
-                            isExpanded: true,
-                            borderRadius: BorderRadius.circular(12),
-                            items: _savedPlates
-                                .map(
-                                  (p) => DropdownMenuItem<String>(
-                                    value: p,
-                                    child: Text(
-                                      p,
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) => setState(() => _prebookPlate = v),
-                            decoration: const InputDecoration(
-                              labelText: 'Vehicle plate',
-                              border: OutlineInputBorder(),
-                            ),
+                          Autocomplete<String>(
+                            initialValue: TextEditingValue(text: safePrebookPlate ?? ''),
+                            optionsBuilder: (textEditingValue) {
+                              final query = textEditingValue.text.trim().toLowerCase();
+                              if (query.isEmpty) return _savedPlates;
+                              return _savedPlates.where((plate) => plate.toLowerCase().contains(query));
+                            },
+                            onSelected: (value) {
+                              setState(() => _prebookPlate = value);
+                            },
+                            fieldViewBuilder: (context, textEditingController, focusNode, onFieldSubmitted) {
+                              return TextField(
+                                controller: textEditingController,
+                                focusNode: focusNode,
+                                textCapitalization: TextCapitalization.characters,
+                                onChanged: (value) {
+                                  final typed = value.trim();
+                                  String? exactMatch;
+                                  for (final plate in _savedPlates) {
+                                    if (plate.toLowerCase() == typed.toLowerCase()) {
+                                      exactMatch = plate;
+                                      break;
+                                    }
+                                  }
+                                  if (exactMatch != _prebookPlate) {
+                                    setState(() => _prebookPlate = exactMatch);
+                                  }
+                                },
+                                decoration: const InputDecoration(
+                                  labelText: 'Vehicle plate',
+                                  hintText: 'Search saved plate',
+                                  border: OutlineInputBorder(),
+                                ),
+                              );
+                            },
                           ),
+                        if (_selectedPrebookVehicle() != null) ...[
+                          const SizedBox(height: 8),
+                          _vehicleDetailsCard(_selectedPrebookVehicle()!),
+                        ],
                         const SizedBox(height: 10),
                         FilledButton.icon(
                           onPressed: _prebookBusy || _savedPlates.isEmpty || _zones.isEmpty ? null : _createPrebook,
@@ -1141,6 +1183,36 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
+      ),
+    );
+  }
+
+  Widget _vehicleDetailsCard(Map<String, dynamic> vehicle) {
+    final plate = (vehicle['plateNumber'] ?? '-').toString();
+    final make = (vehicle['make'] ?? '-').toString();
+    final model = (vehicle['model'] ?? '-').toString();
+    final color = (vehicle['color'] ?? '-').toString();
+    final type = (vehicle['vehicleType'] ?? '-').toString();
+    final year = vehicle['year']?.toString();
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Selected vehicle details',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text('$plate • $type'),
+          Text('$make $model'),
+          Text('Color: $color${year != null && year.isNotEmpty ? ' • Year: $year' : ''}'),
+        ],
       ),
     );
   }

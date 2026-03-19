@@ -6,6 +6,7 @@ import '../features/home/presentation/home_page.dart';
 import '../features/queue/presentation/queue_page.dart';
 import '../features/record/presentation/record_violation_page.dart';
 import '../features/sessions/presentation/active_sessions_page.dart';
+import '../features/sessions/presentation/create_session_page.dart';
 import '../features/settings/presentation/settings_page.dart';
 import '../features/violations/presentation/open_violations_page.dart';
 
@@ -29,6 +30,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/sessions/active',
         builder: (context, state) => const MarshalActiveSessionsPage(),
+      ),
+      GoRoute(
+        path: '/sessions/create',
+        builder: (context, state) => const MarshalCreateSessionPage(),
       ),
       GoRoute(
         path: '/record',

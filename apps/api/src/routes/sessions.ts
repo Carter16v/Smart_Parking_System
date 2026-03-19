@@ -34,6 +34,7 @@ type PrebookPayload = {
 
 function withTiming<T extends { startedAt: Date; endedAt?: Date | null; paidMinutes: number; status: string; zone?: { ratePerMin?: unknown } | null }>(session: T) {
   const now = Date.now();
+  const isTimedPaidState = session.status === "PAID" || session.status === "OVERDUE";
   const referenceTimeMs =
     ACTIVE_STATUSES.includes(session.status as (typeof ACTIVE_STATUSES)[number]) || !session.endedAt
       ? now
@@ -48,7 +49,7 @@ function withTiming<T extends { startedAt: Date; endedAt?: Date | null; paidMinu
     typeof rawRate === "number" ? rawRate : Number(typeof rawRate === "string" ? rawRate : 0);
   const owedCents = Math.max(0, Math.round(overstayMinutes * Math.max(0, ratePerMin) * 100));
   let effectiveStatus = session.status;
-  if (isActiveState && remainingPaidMinutes <= 0) {
+  if (isTimedPaidState && remainingPaidMinutes <= 0) {
     effectiveStatus = "OVERDUE";
   } else if (session.status === "OVERDUE" && remainingPaidMinutes > 0) {
     effectiveStatus = "PAID";
@@ -60,8 +61,8 @@ function withTiming<T extends { startedAt: Date; endedAt?: Date | null; paidMinu
     remainingPaidMinutes,
     overstayMinutes,
     owedCents,
-    isExpiredByTime: isActiveState && remainingPaidMinutes <= 0,
-    topUpRecommended: isActiveState && remainingPaidMinutes <= 15,
+    isExpiredByTime: isTimedPaidState && remainingPaidMinutes <= 0,
+    topUpRecommended: isTimedPaidState && remainingPaidMinutes <= 15,
   };
 }
 

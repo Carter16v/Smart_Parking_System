@@ -76,16 +76,16 @@ class RoleSelectPage extends StatelessWidget {
                       onTap: () => context.go('/login'),
                     ),
                   ),
-                  Card(
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      leading: const Icon(Icons.local_police_outlined),
-                      title: const Text('Marshal'),
-                      subtitle: const Text('Open marshal app for enforcement operations'),
-                      trailing: const Icon(Icons.open_in_new),
-                      onTap: () => _openMarshalApp(context),
-                    ),
-                  ),
+                  // Card(
+                  //   child: ListTile(
+                  //     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  //     leading: const Icon(Icons.local_police_outlined),
+                  //     title: const Text('Marshal'),
+                  //     subtitle: const Text('Open marshal app for enforcement operations'),
+                  //     trailing: const Icon(Icons.open_in_new),
+                  //     onTap: () => _openMarshalApp(context),
+                  //   ),
+                  // ),
                 ],
               ),
             ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/networking/dio_client.dart';
 
 class VehiclesPage extends ConsumerStatefulWidget {
@@ -10,15 +11,8 @@ class VehiclesPage extends ConsumerStatefulWidget {
 }
 
 class _VehiclesPageState extends ConsumerState<VehiclesPage> {
-  final _plateCtrl = TextEditingController();
-  final _makeCtrl = TextEditingController();
-  final _modelCtrl = TextEditingController();
-  final _colorCtrl = TextEditingController();
-  final _yearCtrl = TextEditingController();
   final List<Map<String, dynamic>> _vehicles = [];
-  String _vehicleType = 'SEDAN';
   bool _loading = true;
-  bool _submitting = false;
   String _error = '';
 
   @override
@@ -51,54 +45,10 @@ class _VehiclesPageState extends ConsumerState<VehiclesPage> {
     }
   }
 
-  @override
-  void dispose() {
-    _plateCtrl.dispose();
-    _makeCtrl.dispose();
-    _modelCtrl.dispose();
-    _colorCtrl.dispose();
-    _yearCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _addVehicle() async {
-    final plate = _plateCtrl.text.trim().toUpperCase();
-    final make = _makeCtrl.text.trim();
-    final model = _modelCtrl.text.trim();
-    final color = _colorCtrl.text.trim();
-    final year = int.tryParse(_yearCtrl.text.trim());
-    if (plate.isEmpty || make.isEmpty || model.isEmpty || color.isEmpty) {
-      setState(() => _error = 'Please fill plate, make, model and color.');
-      return;
-    }
-    setState(() {
-      _submitting = true;
-      _error = '';
-    });
-    try {
-      await ref.read(dioProvider).post<Map<String, dynamic>>(
-            '/api/vehicles',
-            data: {
-              'plateNumber': plate,
-              'make': make,
-              'model': model,
-              'color': color,
-              'year': year,
-              'vehicleType': _vehicleType,
-            },
-          );
-      _plateCtrl.clear();
-      _makeCtrl.clear();
-      _modelCtrl.clear();
-      _colorCtrl.clear();
-      _yearCtrl.clear();
-      await _load();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _error = 'Failed to add vehicle.');
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
+  Future<void> _goToAddVehicle() async {
+    await context.push('/vehicles/add');
+    if (!mounted) return;
+    await _load();
   }
 
   Future<void> _deleteVehicle(Map<String, dynamic> vehicle) async {
@@ -112,70 +62,26 @@ class _VehiclesPageState extends ConsumerState<VehiclesPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF3F4F6),
-      appBar: AppBar(title: const Text('My Vehicles')),
+      appBar: AppBar(
+        title: const Text('My Vehicles'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: TextButton.icon(
+              onPressed: _goToAddVehicle,
+              icon: const Icon(Icons.add),
+              label: const Text('Add'),
+            ),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text('Add Vehicle', style: TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _plateCtrl,
-                    decoration: const InputDecoration(labelText: 'Plate number'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _makeCtrl,
-                    decoration: const InputDecoration(labelText: 'Make (e.g. Toyota)'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _modelCtrl,
-                    decoration: const InputDecoration(labelText: 'Model (e.g. Corolla)'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _colorCtrl,
-                    decoration: const InputDecoration(labelText: 'Color'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _yearCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Year (optional)'),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    value: _vehicleType,
-                    items: const [
-                      DropdownMenuItem(value: 'SEDAN', child: Text('Sedan')),
-                      DropdownMenuItem(value: 'SUV', child: Text('SUV')),
-                      DropdownMenuItem(value: 'TRUCK', child: Text('Truck')),
-                      DropdownMenuItem(value: 'BUS', child: Text('Bus')),
-                      DropdownMenuItem(value: 'MOTORCYCLE', child: Text('Motorcycle')),
-                    ],
-                    onChanged: (v) => setState(() => _vehicleType = v ?? 'SEDAN'),
-                    decoration: const InputDecoration(labelText: 'Vehicle type'),
-                  ),
-                  if (_error.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Text(_error, style: const TextStyle(color: Colors.red)),
-                  ],
-                  const SizedBox(height: 10),
-                  FilledButton(
-                    onPressed: _submitting ? null : _addVehicle,
-                    child: Text(_submitting ? 'Saving...' : 'Add vehicle'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
+          if (_error.isNotEmpty) ...[
+            Text(_error, style: const TextStyle(color: Colors.red)),
+            const SizedBox(height: 12),
+          ],
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -187,7 +93,18 @@ class _VehiclesPageState extends ConsumerState<VehiclesPage> {
                   if (_loading)
                     const LinearProgressIndicator()
                   else if (_vehicles.isEmpty)
-                    const Text('No vehicles yet.')
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('No vehicles yet.'),
+                        const SizedBox(height: 10),
+                        FilledButton.icon(
+                          onPressed: _goToAddVehicle,
+                          icon: const Icon(Icons.add),
+                          label: const Text('Add vehicle'),
+                        ),
+                      ],
+                    )
                   else
                     ..._vehicles.map(
                       (v) => ListTile(

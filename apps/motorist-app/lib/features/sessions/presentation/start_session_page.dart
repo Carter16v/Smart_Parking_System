@@ -21,6 +21,7 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
   String _message = '';
   List<Map<String, dynamic>> _zones = [];
   List<String> _savedPlates = [];
+  Map<String, Map<String, dynamic>> _vehicleByPlate = {};
   String? _zoneId;
   String? _selectedPlate;
   int _durationMinutes = 30;
@@ -49,12 +50,33 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
     });
     try {
       final savedPlates = await ref.read(secureStorageProvider).readVehiclePlates();
-      final res = await ref.read(dioProvider).get<List<dynamic>>('/api/zones');
-      final sessionsRes = await ref.read(dioProvider).get<List<dynamic>>('/api/sessions');
+      final dio = ref.read(dioProvider);
+      final responses = await Future.wait([
+        dio.get<List<dynamic>>('/api/zones'),
+        dio.get<List<dynamic>>('/api/sessions'),
+        dio.get<List<dynamic>>('/api/vehicles/me'),
+      ]);
+      final res = responses[0];
+      final sessionsRes = responses[1];
+      final vehiclesRes = responses[2];
       final rows = (res.data ?? const [])
           .whereType<Map<String, dynamic>>()
           .where((z) => z['enabled'] != false)
           .toList();
+      final vehicles = (vehiclesRes.data ?? const []).whereType<Map<String, dynamic>>().toList();
+      final fetchedPlates = vehicles
+          .map((v) => (v['plateNumber'] ?? '').toString().trim())
+          .where((plate) => plate.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
+      final vehicleByPlate = <String, Map<String, dynamic>>{};
+      for (final vehicle in vehicles) {
+        final plate = (vehicle['plateNumber'] ?? '').toString().trim();
+        if (plate.isEmpty) continue;
+        vehicleByPlate[plate] = vehicle;
+      }
+      final effectivePlates = fetchedPlates.isNotEmpty ? fetchedPlates : savedPlates;
       final activeSession = (sessionsRes.data ?? const [])
           .whereType<Map<String, dynamic>>()
           .firstWhere(
@@ -67,7 +89,8 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
       final activeStatus = (activeSession['status'] ?? '').toString();
       setState(() {
         _zones = rows;
-        _savedPlates = savedPlates;
+        _savedPlates = effectivePlates;
+        _vehicleByPlate = vehicleByPlate;
         _hasActiveSession = hasActive;
         _activeSessionHint = hasActive
             ? 'Active session already running'
@@ -75,7 +98,7 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
                 '${activeZone.isNotEmpty ? ' in $activeZone' : ''}'
                 '${activeStatus.isNotEmpty ? ' • $activeStatus' : ''}.'
             : '';
-        if (_savedPlates.isNotEmpty) {
+        if (_savedPlates.isNotEmpty && !_savedPlates.contains(_selectedPlate)) {
           _selectedPlate = _savedPlates.first;
         }
         if (_zones.isNotEmpty) {
@@ -91,6 +114,12 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
     } finally {
       if (mounted) setState(() => _loadingZones = false);
     }
+  }
+
+  Map<String, dynamic>? _selectedVehicle() {
+    final plate = (_selectedPlate ?? '').trim();
+    if (plate.isEmpty) return null;
+    return _vehicleByPlate[plate];
   }
 
   Future<void> _submit() async {
@@ -380,44 +409,58 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
-                    controller: _plateCtrl,
-                    enabled: _savedPlates.isEmpty,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: _fieldDecoration(
-                      context,
-                      label: 'Plate number',
-                      hint: 'ABC 1234',
-                      icon: Icons.directions_car_outlined,
-                    ),
-                  ),
-                  if (_savedPlates.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      value: _selectedPlate,
-                      isExpanded: true,
-                      borderRadius: BorderRadius.circular(14),
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                      items: _savedPlates
-                          .map(
-                            (p) => DropdownMenuItem<String>(
-                              value: p,
-                              child: Text(
-                                p,
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (v) => setState(() => _selectedPlate = v),
+                  if (_savedPlates.isEmpty)
+                    TextField(
+                      controller: _plateCtrl,
+                      textCapitalization: TextCapitalization.characters,
                       decoration: _fieldDecoration(
                         context,
-                        label: 'Saved vehicles',
-                        hint: 'Choose a saved plate',
-                        icon: Icons.badge_outlined,
+                        label: 'Plate number',
+                        hint: 'ABC 1234',
+                        icon: Icons.directions_car_outlined,
                       ),
+                    )
+                  else
+                    Autocomplete<String>(
+                      initialValue: TextEditingValue(text: _selectedPlate ?? ''),
+                      optionsBuilder: (textEditingValue) {
+                        final query = textEditingValue.text.trim().toLowerCase();
+                        if (query.isEmpty) return _savedPlates;
+                        return _savedPlates.where((plate) => plate.toLowerCase().contains(query));
+                      },
+                      onSelected: (value) {
+                        setState(() => _selectedPlate = value);
+                      },
+                      fieldViewBuilder: (context, textEditingController, focusNode, onFieldSubmitted) {
+                        return TextField(
+                          controller: textEditingController,
+                          focusNode: focusNode,
+                          textCapitalization: TextCapitalization.characters,
+                          onChanged: (value) {
+                            final typed = value.trim();
+                            String? exactMatch;
+                            for (final plate in _savedPlates) {
+                              if (plate.toLowerCase() == typed.toLowerCase()) {
+                                exactMatch = plate;
+                                break;
+                              }
+                            }
+                            if (exactMatch != _selectedPlate) {
+                              setState(() => _selectedPlate = exactMatch);
+                            }
+                          },
+                          decoration: _fieldDecoration(
+                            context,
+                            label: 'Plate number',
+                            hint: 'Search saved plate',
+                            icon: Icons.badge_outlined,
+                          ),
+                        );
+                      },
                     ),
+                  if (_selectedVehicle() != null) ...[
+                    const SizedBox(height: 10),
+                    _vehicleDetailsCard(context, _selectedVehicle()!),
                   ],
                   if (_error.isNotEmpty) ...[
                     const SizedBox(height: 12),
@@ -525,6 +568,36 @@ class _StartSessionPageState extends ConsumerState<StartSessionPage> {
               style: TextStyle(color: fg, fontWeight: FontWeight.w600),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _vehicleDetailsCard(BuildContext context, Map<String, dynamic> vehicle) {
+    final cs = Theme.of(context).colorScheme;
+    final plate = (vehicle['plateNumber'] ?? '-').toString();
+    final make = (vehicle['make'] ?? '-').toString();
+    final model = (vehicle['model'] ?? '-').toString();
+    final color = (vehicle['color'] ?? '-').toString();
+    final type = (vehicle['vehicleType'] ?? '-').toString();
+    final year = vehicle['year']?.toString();
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Selected vehicle details',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text('$plate • $type'),
+          Text('$make $model'),
+          Text('Color: $color${year != null && year.isNotEmpty ? ' • Year: $year' : ''}'),
         ],
       ),
     );

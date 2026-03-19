@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../auth/state/auth_state.dart';
 import '../../../core/networking/dio_client.dart';
 import '../../../core/widgets/marshal_bottom_nav_bar.dart';
@@ -13,24 +14,11 @@ class MarshalActiveSessionsPage extends ConsumerStatefulWidget {
 }
 
 class _MarshalActiveSessionsPageState extends ConsumerState<MarshalActiveSessionsPage> {
-  final _plateCtrl = TextEditingController();
-
   bool _loading = true;
   String _error = '';
   List<Map<String, dynamic>> _items = const [];
   List<Map<String, dynamic>> _prebooked = const [];
   String _prebookError = '';
-  List<Map<String, dynamic>> _zones = const [];
-  String? _zoneId;
-  bool _creating = false;
-  String _createError = '';
-  String _createSuccess = '';
-
-  @override
-  void dispose() {
-    _plateCtrl.dispose();
-    super.dispose();
-  }
 
   Map<String, String> _authHeaders() {
     final token = ref.read(authTokenProvider);
@@ -41,28 +29,7 @@ class _MarshalActiveSessionsPageState extends ConsumerState<MarshalActiveSession
   @override
   void initState() {
     super.initState();
-    _loadZones();
     _load();
-  }
-
-  Future<void> _loadZones() async {
-    try {
-      final dio = ref.read(dioProvider);
-      final res = await dio.get<List<dynamic>>(
-        '/api/zones',
-        options: Options(headers: _authHeaders()),
-      );
-      final rows = (res.data ?? const []).whereType<Map<String, dynamic>>().toList();
-      if (!mounted) return;
-      setState(() {
-        _zones = rows;
-        if ((_zoneId ?? '').isEmpty && _zones.isNotEmpty) {
-          _zoneId = (_zones.first['id'] ?? '').toString();
-        }
-      });
-    } catch (_) {
-      // Keep sessions page usable even if zones request fails.
-    }
   }
 
   Future<void> _load() async {
@@ -154,52 +121,6 @@ class _MarshalActiveSessionsPageState extends ConsumerState<MarshalActiveSession
     return '${min}m ${s.toString().padLeft(2, '0')}s';
   }
 
-  Future<void> _createSession() async {
-    final zoneId = (_zoneId ?? '').trim();
-    final plate = _plateCtrl.text.trim();
-    if (zoneId.isEmpty) {
-      setState(() => _createError = 'Please select a zone.');
-      return;
-    }
-    if (plate.isEmpty) {
-      setState(() => _createError = 'Plate number is required.');
-      return;
-    }
-
-    setState(() {
-      _creating = true;
-      _createError = '';
-      _createSuccess = '';
-    });
-    try {
-      final dio = ref.read(dioProvider);
-      await dio.post<Map<String, dynamic>>(
-        '/api/sessions',
-        data: {
-          'zoneId': zoneId,
-          'plateNumber': plate,
-        },
-        options: Options(headers: _authHeaders()),
-      );
-      if (!mounted) return;
-      setState(() {
-        _createSuccess = 'Session created successfully.';
-        _plateCtrl.clear();
-      });
-      await _load();
-    } on DioException catch (e) {
-      final data = e.response?.data;
-      final apiError = data is Map<String, dynamic> ? (data['error']?.toString() ?? '') : '';
-      if (!mounted) return;
-      setState(() => _createError = apiError.isNotEmpty ? apiError : 'Failed to create session.');
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _createError = 'Failed to create session.');
-    } finally {
-      if (mounted) setState(() => _creating = false);
-    }
-  }
-
   String _fmtMoney(dynamic cents) {
     final value = (cents is num) ? cents.toInt() : int.tryParse((cents ?? '').toString()) ?? 0;
     return '\$${(value / 100).toStringAsFixed(2)}';
@@ -221,8 +142,17 @@ class _MarshalActiveSessionsPageState extends ConsumerState<MarshalActiveSession
     return Scaffold(
       backgroundColor: const Color(0xFFF4F5F8),
       appBar: AppBar(
-        title: const Text('Active Sessions'),
+        title: const Text('Sessions'),
         actions: [
+          IconButton(
+            onPressed: () async {
+              await context.push('/sessions/create');
+              if (!mounted) return;
+              await _load();
+            },
+            icon: const Icon(Icons.add_circle_outline),
+            tooltip: 'Create session',
+          ),
           IconButton(
             onPressed: _load,
             icon: const Icon(Icons.refresh),
@@ -241,70 +171,7 @@ class _MarshalActiveSessionsPageState extends ConsumerState<MarshalActiveSession
               const SizedBox(height: 10),
               Text(_error, style: const TextStyle(color: Colors.red)),
             ],
-            Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Create Session',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      value: _zoneId,
-                      isExpanded: true,
-                      items: _zones
-                          .map(
-                            (z) => DropdownMenuItem<String>(
-                              value: (z['id'] ?? '').toString(),
-                              child: Text(
-                                '${(z['code'] ?? '').toString()} - ${(z['name'] ?? '').toString()}',
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: _creating ? null : (v) => setState(() => _zoneId = v),
-                      decoration: const InputDecoration(labelText: 'Zone'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _plateCtrl,
-                      textCapitalization: TextCapitalization.characters,
-                      decoration: const InputDecoration(
-                        labelText: 'Motorist plate number',
-                        hintText: 'e.g. ABC123',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: _creating ? null : _createSession,
-                      icon: _creating
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.add_road_rounded),
-                      label: Text(_creating ? 'Creating...' : 'Create session'),
-                    ),
-                    if (_createError.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(_createError, style: const TextStyle(color: Colors.red)),
-                    ],
-                    if (_createSuccess.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(_createSuccess, style: const TextStyle(color: Colors.green)),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
               'Prebooked Sessions (${_prebooked.length})',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
