@@ -131,7 +131,7 @@ zonesRouter.get("/", async (req, res) => {
 
   const [zones, activeCounts] = await Promise.all([
     prisma.zone.findMany({
-      where: cityParam ? { city: { equals: cityParam, mode: "insensitive" } } : undefined,
+      where: cityParam ? { city: { equals: cityParam } } : undefined,
       orderBy: { code: "asc" },
     }),
     prisma.parkingSession.groupBy({

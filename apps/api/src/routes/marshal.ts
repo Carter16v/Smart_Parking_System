@@ -33,7 +33,7 @@ marshalRouter.get("/analytics", marshalOnly, async (req, res) => {
       select: { id: true, fineAmountCents: true, status: true },
     }),
     prisma.zone.findMany({
-      where: { enabled: true, ...(cityParam ? { city: { equals: cityParam, mode: "insensitive" } } : {}) },
+      where: { enabled: true, ...(cityParam ? { city: { equals: cityParam } } : {}) },
       select: { id: true, code: true, name: true, city: true, capacity: true, latitude: true, longitude: true, radiusMeters: true },
     }),
     prisma.parkingSession.groupBy({
