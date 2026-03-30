@@ -94,7 +94,14 @@ export default function NewPlatePage() {
   }
 
   return (
-    <div style={{ padding: "2rem", maxWidth: 900, margin: "0 auto" }}>
+    <div
+      style={{
+        padding: "2rem",
+        width: "100%",
+        maxWidth: 1280,
+        margin: "0 auto",
+      }}
+    >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap" }}>
         <div>
           <h1 style={{ margin: 0, fontSize: "1.6rem" }}>Add New Plate</h1>
