@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { api, ApiError, type ParkingSession, type MarshalAnalytics } from "@/lib/api";
+import { api, ApiError, type ParkingSession, type MarshalAnalytics, type PlateRecord } from "@/lib/api";
 
 type SessionStatus = "active" | "expiring" | "expired" | "overstayed" | "none";
 
@@ -62,6 +62,9 @@ export default function DashboardPage() {
   const [sessions, setSessions] = useState<ParkingSession[]>([]);
   const [error, setError] = useState("");
   const [analytics, setAnalytics] = useState<MarshalAnalytics | null>(null);
+  const [plates, setPlates] = useState<PlateRecord[]>([]);
+  const [platesLoading, setPlatesLoading] = useState(false);
+  const [showPlateSuggestions, setShowPlateSuggestions] = useState(false);
   const hasSearchedForUrlPlate = useRef(false);
 
   const loadAnalytics = () => {
@@ -73,6 +76,14 @@ export default function DashboardPage() {
   useEffect(() => {
     const t = setInterval(loadAnalytics, 30 * 1000);
     return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    setPlatesLoading(true);
+    api<PlateRecord[]>("/api/plates")
+      .then((rows) => setPlates(Array.isArray(rows) ? rows : []))
+      .catch(() => setPlates([]))
+      .finally(() => setPlatesLoading(false));
   }, []);
 
   useEffect(() => {
@@ -136,14 +147,74 @@ export default function DashboardPage() {
         <form onSubmit={handleSearch} style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "flex-end" }}>
           <div className="form-group" style={{ marginBottom: 0, minWidth: 200 }}>
             <label htmlFor="plate">Plate number</label>
-            <input
-              id="plate"
-              type="text"
-              value={plate}
-              onChange={(e) => setPlate(e.target.value)}
-              placeholder="e.g. ABC 123"
-              autoFocus
-            />
+            <div style={{ position: "relative" }}>
+              <input
+                id="plate"
+                type="text"
+                value={plate}
+                onChange={(e) => {
+                  setPlate(e.target.value.toUpperCase());
+                  setShowPlateSuggestions(true);
+                }}
+                onFocus={() => setShowPlateSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowPlateSuggestions(false), 120)}
+                placeholder={platesLoading ? "Loading plates…" : "Search plates (type to filter)"}
+                autoFocus
+              />
+              {showPlateSuggestions && plates.length > 0 && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "100%",
+                    left: 0,
+                    right: 0,
+                    marginTop: 6,
+                    background: "var(--surface)",
+                    border: "1px solid var(--border)",
+                    borderRadius: "var(--radius)",
+                    boxShadow: "var(--shadow-md)",
+                    maxHeight: 260,
+                    overflow: "auto",
+                    zIndex: 20,
+                  }}
+                >
+                  {plates
+                    .filter((p) => p.plateNumber.toLowerCase().includes(plate.trim().toLowerCase()))
+                    .slice(0, 20)
+                    .map((p) => (
+                      <button
+                        key={p.plateNumber}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setPlate(p.plateNumber);
+                          setShowPlateSuggestions(false);
+                        }}
+                        style={{
+                          width: "100%",
+                          textAlign: "left",
+                          padding: "0.6rem 0.75rem",
+                          border: "none",
+                          background: "transparent",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ fontWeight: 700 }}>{p.plateNumber}</div>
+                        <div style={{ fontSize: "0.8125rem", color: "var(--text-muted)" }}>
+                          Sessions: {p.sessionCount}
+                          {p.lastZoneCode ? ` · Last zone: ${p.lastZoneCode}` : ""}
+                          {p.lastStatus ? ` · ${p.lastStatus}` : ""}
+                        </div>
+                      </button>
+                    ))}
+                  {plates.filter((p) => p.plateNumber.toLowerCase().includes(plate.trim().toLowerCase())).length === 0 && (
+                    <div style={{ padding: "0.75rem", color: "var(--text-muted)", fontSize: "0.875rem" }}>
+                      No matching plates.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
           <button type="submit" className="btn-primary" disabled={searching}>
             {searching ? "Searching…" : "Search"}

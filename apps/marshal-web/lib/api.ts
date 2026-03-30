@@ -183,6 +183,15 @@ export interface MarshalAnalytics {
   violationsPerZone?: Record<string, number>;
 }
 
+export interface PlateRecord {
+  plateNumber: string;
+  sessionCount: number;
+  firstSeenAt: string | null;
+  lastSeenAt: string | null;
+  lastZoneCode: string | null;
+  lastStatus: string | null;
+}
+
 export interface MarshalAlert {
   id: string;
   type: string;
