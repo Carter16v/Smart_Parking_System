@@ -118,16 +118,34 @@ def _build_training_frame(df: pd.DataFrame, horizon_minutes: int) -> pd.DataFram
         }
     )
 
-    merged = pd.merge_asof(
-        frame.sort_values(["zone_id", "target_at"]),
-        future.sort_values(["zone_id", "future_recorded_at"]),
-        by="zone_id",
-        left_on="target_at",
-        right_on="future_recorded_at",
-        direction="forward",
-        tolerance=pd.Timedelta(minutes=max(90, horizon_minutes * 2)),
-    )
+    tolerance = pd.Timedelta(minutes=max(90, horizon_minutes * 2))
 
+    # Use per-zone merge_asof for compatibility across pandas versions,
+    # avoiding global sort-order edge cases with by+on keys.
+    merged_parts: list[pd.DataFrame] = []
+    zone_ids = frame["zone_id"].dropna().unique().tolist()
+    for zone_id in zone_ids:
+        left = frame.loc[frame["zone_id"] == zone_id].sort_values("target_at")
+        right = (
+            future.loc[future["zone_id"] == zone_id, ["future_recorded_at", "target_occupancy_percent"]]
+            .sort_values("future_recorded_at")
+        )
+        if left.empty or right.empty:
+            continue
+        part = pd.merge_asof(
+            left,
+            right,
+            left_on="target_at",
+            right_on="future_recorded_at",
+            direction="forward",
+            tolerance=tolerance,
+        )
+        merged_parts.append(part)
+
+    if not merged_parts:
+        return frame.iloc[0:0].copy()
+
+    merged = pd.concat(merged_parts, ignore_index=True)
     merged = merged.dropna(subset=["target_occupancy_percent"]).reset_index(drop=True)
     return merged
 

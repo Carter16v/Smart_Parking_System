@@ -4,6 +4,20 @@ import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
+function parseOnlyArg(): string | null {
+  const raw = process.argv.find((a) => a === "--only" || a.startsWith("--only="));
+  if (!raw) return null;
+  if (raw === "--only") {
+    const idx = process.argv.indexOf(raw);
+    const next = process.argv[idx + 1];
+    return next ? next.trim().toLowerCase() : null;
+  }
+  const [, value] = raw.split("=", 2);
+  return value ? value.trim().toLowerCase() : null;
+}
+
+const ONLY = parseOnlyArg();
+
 const PERMISSIONS = [
   { code: "zones.read", name: "View zones", description: "View parking zones and pricing" },
   { code: "zones.manage", name: "Manage zones", description: "Create, update, delete zones" },
@@ -293,7 +307,56 @@ async function seedTransactions() {
   console.log(`  → Created ${data.length} dummy transactions (tied to sessions/zones)`);
 }
 
+async function seedPlates() {
+  // "Plates" in this system are vehicles. This seeds Vehicle rows so /api/plates has data.
+  const existing = await prisma.vehicle.count();
+  if (existing > 0) {
+    console.log(`Vehicles already present (${existing}), skipping plates seed.`);
+    return;
+  }
+  console.log("Seeding plates (vehicles)...");
+
+  const motorist = await prisma.user.findUnique({ where: { email: "motorist@rlparking.local" } });
+
+  const plates = [
+    "ABC123",
+    "XYZ789",
+    "KLM456",
+    "VIOL001",
+    "TST100",
+    "TST101",
+    "TST102",
+    "TST103",
+    "TST104",
+    "TST105",
+  ];
+
+  const makes = ["Toyota", "Honda", "Mazda", "Nissan", "Ford"];
+  const models = ["Corolla", "Civic", "Demio", "Note", "Fiesta"];
+  const colors = ["White", "Black", "Silver", "Blue", "Red"];
+  const types = ["SEDAN", "SUV", "TRUCK", "BUS", "MOTORCYCLE"] as const;
+
+  const data = plates.map((plate, i) => ({
+    plateNumber: plate,
+    make: makes[i % makes.length],
+    model: models[i % models.length],
+    color: colors[i % colors.length],
+    year: 2015 + (i % 10),
+    vehicleType: types[i % types.length],
+    userId: motorist?.id ?? null,
+  }));
+
+  await prisma.vehicle.createMany({ data });
+  console.log(`  → Created ${data.length} vehicles`);
+}
+
 async function main() {
+  if (ONLY === "plates" || ONLY === "vehicles") {
+    await seedPlates();
+    console.log("Seed completed (plates only).");
+    return;
+  }
+
   await seedPermissions();
   await seedRoles();
   await seedUsers();
@@ -301,11 +364,11 @@ async function main() {
   await seedSessions();
   await seedViolations();
   await seedTransactions();
-  
+
   // Import and run occupancy snapshots seeding
   const { seedOccupancySnapshots } = await import("./seed-occupancy-snapshots");
   await seedOccupancySnapshots();
-  
+
   console.log("Seed completed.");
 }
 
