@@ -31,6 +31,9 @@ import { maintenanceMode } from "./middleware/maintenance.js";
 
 export const app = express();
 
+// Behind nginx we expect X-Forwarded-* headers; enable trust proxy so rate limiting works correctly.
+app.set("trust proxy", true);
+
 app.use(cors({ origin: true, credentials: true }));
 app.use("/api/payments/webhook", express.raw({ type: "application/json" }));
 app.use("/api/ecocash/webhook", express.raw({ type: "application/json" }));
