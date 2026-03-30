@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { api, ApiError, type ParkingSession, type MarshalAnalytics, type PlateRecord } from "@/lib/api";
@@ -65,6 +65,8 @@ export default function DashboardPage() {
   const [plates, setPlates] = useState<PlateRecord[]>([]);
   const [platesLoading, setPlatesLoading] = useState(false);
   const [showPlateSuggestions, setShowPlateSuggestions] = useState(false);
+  const [platesQuery, setPlatesQuery] = useState("");
+  const [platesPage, setPlatesPage] = useState(1);
   const hasSearchedForUrlPlate = useRef(false);
 
   const loadAnalytics = () => {
@@ -120,6 +122,35 @@ export default function DashboardPage() {
     (s) => s.status === "ACTIVE" || s.status === "PAID" || s.status === "OVERDUE"
   );
   const status = getSessionStatus(activeSession ?? sessions[0] ?? null);
+
+  const PLATES_PAGE_SIZE = 25;
+  const filteredPlates = useMemo(() => {
+    const q = platesQuery.trim().toLowerCase();
+    const list = Array.isArray(plates) ? plates : [];
+    if (!q) return list;
+    return list.filter((p) => {
+      const haystack = [
+        p.plateNumber,
+        String(p.sessionCount ?? 0),
+        p.lastZoneCode ?? "",
+        p.lastStatus ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [plates, platesQuery]);
+
+  const totalPlatesPages = Math.max(1, Math.ceil(filteredPlates.length / PLATES_PAGE_SIZE));
+  const paginatedPlates = useMemo(() => {
+    const safePage = Math.min(platesPage, totalPlatesPages);
+    const start = (safePage - 1) * PLATES_PAGE_SIZE;
+    return filteredPlates.slice(start, start + PLATES_PAGE_SIZE);
+  }, [filteredPlates, platesPage, totalPlatesPages]);
+
+  useEffect(() => {
+    setPlatesPage(1);
+  }, [platesQuery]);
 
   return (
     <div>
@@ -278,6 +309,92 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "0.75rem", flexWrap: "wrap" }}>
+          <div>
+            <h2 style={{ marginBottom: "0.25rem" }}>All plates</h2>
+            <div style={{ color: "var(--text-muted)", fontSize: "0.875rem" }}>
+              {platesLoading ? "Loading…" : `${filteredPlates.length} plate${filteredPlates.length !== 1 ? "s" : ""}`}
+            </div>
+          </div>
+          <input
+            value={platesQuery}
+            onChange={(e) => setPlatesQuery(e.target.value)}
+            placeholder="Search plates…"
+            aria-label="Search plates"
+            style={{ minWidth: 220, padding: "0.55rem 0.75rem", border: "1px solid var(--border)", borderRadius: "var(--radius)", background: "var(--surface)", color: "var(--text)" }}
+          />
+        </div>
+
+        <div style={{ marginTop: "1rem", overflowX: "auto", border: "1px solid var(--border)", borderRadius: "var(--radius)" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
+            <thead>
+              <tr style={{ background: "var(--bg-subtle)" }}>
+                <th style={{ textAlign: "left", padding: "0.75rem" }}>Plate</th>
+                <th style={{ textAlign: "right", padding: "0.75rem" }}>Sessions</th>
+                <th style={{ textAlign: "left", padding: "0.75rem" }}>Last zone</th>
+                <th style={{ textAlign: "left", padding: "0.75rem" }}>Last status</th>
+                <th style={{ textAlign: "left", padding: "0.75rem" }}>Last seen</th>
+                <th style={{ textAlign: "right", padding: "0.75rem" }}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginatedPlates.map((p) => (
+                <tr key={p.plateNumber} style={{ borderTop: "1px solid var(--border)" }}>
+                  <td style={{ padding: "0.75rem", fontWeight: 800 }}>{p.plateNumber}</td>
+                  <td style={{ padding: "0.75rem", textAlign: "right" }}>{p.sessionCount ?? 0}</td>
+                  <td style={{ padding: "0.75rem" }}>{p.lastZoneCode ?? "—"}</td>
+                  <td style={{ padding: "0.75rem" }}>{p.lastStatus ?? "—"}</td>
+                  <td style={{ padding: "0.75rem" }}>
+                    {p.lastSeenAt ? new Date(p.lastSeenAt).toLocaleString() : "—"}
+                  </td>
+                  <td style={{ padding: "0.75rem", textAlign: "right" }}>
+                    <Link
+                      href={`/dashboard?plate=${encodeURIComponent(p.plateNumber)}`}
+                      className="btn-primary"
+                      style={{ display: "inline-flex", textDecoration: "none", padding: "0.4rem 0.65rem" }}
+                    >
+                      Verify
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+              {!platesLoading && paginatedPlates.length === 0 && (
+                <tr>
+                  <td colSpan={6} style={{ padding: "0.9rem", color: "var(--text-muted)" }}>
+                    No plates found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div style={{ marginTop: "0.75rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+          <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+            Page {Math.min(platesPage, totalPlatesPages)} of {totalPlatesPages}
+          </span>
+          <div style={{ display: "flex", gap: "0.5rem" }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setPlatesPage((p) => Math.max(1, p - 1))}
+              disabled={platesPage <= 1}
+            >
+              Prev
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setPlatesPage((p) => Math.min(totalPlatesPages, p + 1))}
+              disabled={platesPage >= totalPlatesPages}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
