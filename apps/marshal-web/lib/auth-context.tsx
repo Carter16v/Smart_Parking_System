@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
       return;
     }
-    api<{ id: string; email: string; name: string | null; role: User["role"] }>("/api/auth/me")
+    api<{ id: string; email: string; name: string | null; city: string | null; role: User["role"] }>("/api/auth/me")
       .then((u) => {
         if (ALLOWED_ROLES.includes(u.role)) setUser(u);
         else clearToken();

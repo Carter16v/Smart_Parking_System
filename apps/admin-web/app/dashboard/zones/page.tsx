@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { api, type Zone, type DashboardStats } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 
 const ZoneLeafletMap = dynamic(
   () => import("./zone_live_map").then((m) => m.ZoneLeafletMap),
@@ -19,12 +20,18 @@ const ZoneLeafletMap = dynamic(
 const PAGE_SIZE = 10;
 
 export default function ZonesPage() {
+  const { user } = useAuth();
   const [zones, setZones] = useState<Zone[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [scoreByZoneId, setScoreByZoneId] = useState<Record<string, number>>({});
   const [search, setSearch] = useState("");
+  const [cityFilter, setCityFilter] = useState<string>("AUTO");
+  const [useGps, setUseGps] = useState(false);
+  const [radiusMeters, setRadiusMeters] = useState<number>(5000);
+  const [gpsError, setGpsError] = useState("");
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [enabledFilter, setEnabledFilter] = useState<"ALL" | "ENABLED" | "DISABLED">("ALL");
   const [availabilityFilter, setAvailabilityFilter] = useState<
     "ALL" | "Available" | "Limited" | "Almost Full" | "Full"
@@ -39,7 +46,26 @@ export default function ZonesPage() {
 
   function load() {
     setLoading(true);
-    api<Zone[]>("/api/zones")
+    const effectiveCity =
+      cityFilter === "AUTO"
+        ? user?.city?.trim()
+          ? user.city.trim()
+          : null
+        : cityFilter === "ALL"
+          ? null
+          : cityFilter;
+
+    const qsCity = effectiveCity ? `city=${encodeURIComponent(effectiveCity)}` : "";
+
+    const loadPromise = useGps && coords
+      ? api<Zone[]>(
+          `/api/zones/nearby?latitude=${encodeURIComponent(coords.latitude)}&longitude=${encodeURIComponent(
+            coords.longitude
+          )}&radiusMeters=${encodeURIComponent(radiusMeters)}${qsCity ? `&${qsCity}` : ""}`
+        )
+      : api<Zone[]>(`/api/zones${qsCity ? `?${qsCity}` : ""}`);
+
+    loadPromise
       .then(setZones)
       .catch(() => setZones([]))
       .finally(() => setLoading(false));
@@ -49,7 +75,31 @@ export default function ZonesPage() {
     load();
     const timer = window.setInterval(load, 30000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [cityFilter, user?.city, useGps, radiusMeters, coords?.latitude, coords?.longitude]);
+
+  useEffect(() => {
+    if (!useGps) {
+      setCoords(null);
+      setGpsError("");
+      return;
+    }
+    if (!navigator.geolocation) {
+      setGpsError("Geolocation not supported in this browser.");
+      setUseGps(false);
+      return;
+    }
+    setGpsError("");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+      },
+      () => {
+        setGpsError("Location permission denied. Using city filter.");
+        setUseGps(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }, [useGps]);
 
   useEffect(() => {
     let active = true;
@@ -141,7 +191,7 @@ export default function ZonesPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, enabledFilter, availabilityFilter, occupancyFilter, sortBy]);
+  }, [search, cityFilter, useGps, radiusMeters, enabledFilter, availabilityFilter, occupancyFilter, sortBy]);
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -283,6 +333,62 @@ export default function ZonesPage() {
           flexWrap: "wrap",
         }}
       >
+        <button
+          type="button"
+          onClick={() => setUseGps((v) => !v)}
+          aria-pressed={useGps}
+          style={{
+            padding: "0.6rem 0.75rem",
+            border: `1px solid ${useGps ? "var(--accent)" : "var(--border)"}`,
+            borderRadius: "var(--radius)",
+            background: useGps ? "var(--accent-soft)" : "var(--surface)",
+            color: useGps ? "var(--accent)" : "var(--text)",
+            fontWeight: 700,
+          }}
+        >
+          {useGps ? "Using my location" : "Use my location"}
+        </button>
+        <select
+          value={radiusMeters}
+          onChange={(e) => setRadiusMeters(Number(e.target.value))}
+          aria-label="Nearby radius"
+          disabled={!useGps}
+          style={{
+            padding: "0.6rem 0.75rem",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius)",
+            background: "var(--surface)",
+            color: "var(--text)",
+            minWidth: 150,
+            opacity: useGps ? 1 : 0.6,
+          }}
+        >
+          <option value={1000}>Radius: 1 km</option>
+          <option value={3000}>Radius: 3 km</option>
+          <option value={5000}>Radius: 5 km</option>
+          <option value={10000}>Radius: 10 km</option>
+          <option value={20000}>Radius: 20 km</option>
+        </select>
+        <select
+          value={cityFilter}
+          onChange={(e) => setCityFilter(e.target.value)}
+          aria-label="Filter by city"
+          style={{
+            padding: "0.6rem 0.75rem",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius)",
+            background: "var(--surface)",
+            color: "var(--text)",
+            minWidth: 170,
+          }}
+        >
+          <option value="AUTO">
+            City: Auto{user?.city ? ` (${user.city})` : ""}
+          </option>
+          <option value="ALL">City: All</option>
+          <option value="Gweru">Gweru</option>
+          <option value="Bindura">Bindura</option>
+        </select>
         <input
           type="text"
           value={search}
@@ -427,6 +533,11 @@ export default function ZonesPage() {
         <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
           Showing {filteredZones.length} of {zones.length}
         </span>
+        {gpsError && (
+          <span style={{ color: "var(--warning)", fontSize: "0.85rem", fontWeight: 700 }}>
+            {gpsError}
+          </span>
+        )}
       </div>
 
       <h2 style={{ fontSize: "1.1rem", fontWeight: 600, margin: "0 0 0.75rem", color: "var(--text)" }}>
@@ -459,6 +570,7 @@ export default function ZonesPage() {
                 <tr style={{ background: "var(--surface)" }}>
                   <th style={thStyle}>Code</th>
                   <th style={thStyle}>Name</th>
+                  {useGps && <th style={thStyle}>Distance</th>}
                   <th style={thStyle}>Rate/min</th>
                   <th style={thStyle}>Capacity</th>
                   <th style={thStyle}>Enabled</th>
@@ -471,6 +583,11 @@ export default function ZonesPage() {
                   <tr key={z.id} style={{ borderTop: "1px solid var(--border)" }}>
                     <td style={tdStyle}>{z.code}</td>
                     <td style={tdStyle}>{z.name}</td>
+                    {useGps && (
+                      <td style={tdStyle}>
+                        {z.distanceMeters != null ? `${Math.round(Number(z.distanceMeters) / 10) / 100} km` : "—"}
+                      </td>
+                    )}
                     <td style={tdStyle}>{z.ratePerMin}</td>
                     <td style={tdStyle}>{z.capacity}</td>
                     <td style={tdStyle}>{z.enabled !== false ? "Yes" : "No"}</td>

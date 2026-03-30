@@ -1,6 +1,8 @@
 "use client";
 
 import { useAuth } from "@/lib/auth-context";
+import { api, ApiError } from "@/lib/api";
+import { useEffect, useState } from "react";
 
 function getInitials(email: string, name: string | null): string {
   if (name?.trim()) {
@@ -14,7 +16,33 @@ function getInitials(email: string, name: string | null): string {
 
 export default function ProfilePage() {
   const { user } = useAuth();
+  const [city, setCity] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [savedMsg, setSavedMsg] = useState("");
   if (!user) return null;
+
+  useEffect(() => {
+    setCity((user.city ?? "") as string);
+  }, [user.city]);
+
+  async function saveCity() {
+    setSaving(true);
+    setError("");
+    setSavedMsg("");
+    try {
+      await api("/api/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({ city: city.trim() ? city.trim() : null }),
+      });
+      setSavedMsg("Saved.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to save");
+    } finally {
+      setSaving(false);
+      window.setTimeout(() => setSavedMsg(""), 2500);
+    }
+  }
 
   return (
     <div>
@@ -67,6 +95,45 @@ export default function ProfilePage() {
               Name
             </dt>
             <dd style={{ margin: 0, fontSize: "0.9375rem", color: "var(--text)" }}>{user.name || "—"}</dd>
+          </div>
+          <div>
+            <dt style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "0.25rem" }}>
+              City
+            </dt>
+            <dd style={{ margin: 0 }}>
+              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                <input
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g. Gweru"
+                  style={{
+                    flex: "1 1 auto",
+                    padding: "0.55rem 0.7rem",
+                    border: "1px solid var(--border)",
+                    borderRadius: "8px",
+                    background: "var(--bg)",
+                    color: "var(--text)",
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={saveCity}
+                  disabled={saving}
+                  style={{
+                    padding: "0.55rem 0.85rem",
+                    borderRadius: "8px",
+                    border: "1px solid var(--border)",
+                    background: "var(--bg-subtle)",
+                    color: "var(--text)",
+                    fontWeight: 600,
+                  }}
+                >
+                  {saving ? "Saving…" : "Save"}
+                </button>
+              </div>
+              {error && <div style={{ marginTop: "0.4rem", color: "var(--danger)", fontSize: "0.85rem", fontWeight: 600 }}>{error}</div>}
+              {savedMsg && <div style={{ marginTop: "0.4rem", color: "var(--success)", fontSize: "0.85rem", fontWeight: 700 }}>{savedMsg}</div>}
+            </dd>
           </div>
           <div>
             <dt style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "0.25rem" }}>

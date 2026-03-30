@@ -116,10 +116,12 @@ async function seedUsers() {
     const role = await prisma.role.findUniqueOrThrow({ where: { code: u.roleCode } });
     const existing = await prisma.user.findUnique({ where: { email: u.email } });
     const hashed = await bcrypt.hash(u.password, 10);
+    const city =
+      u.roleCode === "MARSHAL" ? "Gweru" : u.roleCode === "MOTORIST" ? "Gweru" : null;
     if (existing) {
       await prisma.user.update({
         where: { email: u.email },
-        data: { password: hashed, name: u.name, roleId: role.id },
+        data: { password: hashed, name: u.name, roleId: role.id, city },
       });
       console.log(`  → Updated user ${u.email}`);
     } else {
@@ -129,6 +131,7 @@ async function seedUsers() {
           password: hashed,
           name: u.name,
           roleId: role.id,
+          city,
         },
       });
       console.log(`  → Created user ${u.email} (${u.roleCode}) | password: ${u.password}`);
@@ -145,9 +148,9 @@ async function seedZones() {
   console.log("Seeding sample zones...");
   await prisma.zone.createMany({
     data: [
-      { name: "Main Lot", code: "A1", ratePerMin: 0.5 as any, capacity: 100 },
-      { name: "Mall East", code: "B2", ratePerMin: 0.75 as any, capacity: 60 },
-      { name: "Street Parking", code: "S1", ratePerMin: 0.25 as any, capacity: 40 },
+      { name: "Main Lot", code: "A1", city: "Gweru", ratePerMin: 0.5 as any, capacity: 100 },
+      { name: "Mall East", code: "B2", city: "Bindura", ratePerMin: 0.75 as any, capacity: 60 },
+      { name: "Street Parking", code: "S1", city: "Gweru", ratePerMin: 0.25 as any, capacity: 40 },
     ],
   });
   console.log("  → Created zones A1, B2, S1");

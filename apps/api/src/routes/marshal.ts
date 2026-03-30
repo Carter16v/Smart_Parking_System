@@ -12,6 +12,10 @@ marshalRouter.get("/analytics", marshalOnly, async (req, res) => {
   const user = (req as any).user;
   const isMarshal = user?.role?.code === "MARSHAL";
   const marshalId = isMarshal ? user.id : undefined;
+  const cityParam =
+    typeof req.query.city === "string" && req.query.city.trim()
+      ? req.query.city.trim()
+      : null;
 
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
@@ -29,8 +33,8 @@ marshalRouter.get("/analytics", marshalOnly, async (req, res) => {
       select: { id: true, fineAmountCents: true, status: true },
     }),
     prisma.zone.findMany({
-      where: { enabled: true },
-      select: { id: true, code: true, name: true, capacity: true, latitude: true, longitude: true, radiusMeters: true },
+      where: { enabled: true, ...(cityParam ? { city: { equals: cityParam, mode: "insensitive" } } : {}) },
+      select: { id: true, code: true, name: true, city: true, capacity: true, latitude: true, longitude: true, radiusMeters: true },
     }),
     prisma.parkingSession.groupBy({
       by: ["zoneId"],

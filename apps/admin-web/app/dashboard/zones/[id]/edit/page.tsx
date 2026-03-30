@@ -54,6 +54,7 @@ export default function EditZonePage() {
   const [form, setForm] = useState({
     name: "",
     code: "",
+    city: "",
     ratePerMin: "0.5",
     capacity: "50",
     latitude: "",
@@ -73,6 +74,7 @@ export default function EditZonePage() {
         setForm({
           name: z.name,
           code: z.code,
+          city: (z as any).city ?? "",
           ratePerMin: String(z.ratePerMin),
           capacity: String(z.capacity),
           latitude: z.latitude ?? "",
@@ -97,6 +99,7 @@ export default function EditZonePage() {
     const body = {
       name: form.name,
       code: form.code,
+      city: form.city?.trim() ? form.city.trim() : null,
       ratePerMin: Number(form.ratePerMin),
       capacity: Number(form.capacity),
       latitude: form.latitude ? Number(form.latitude) : null,
@@ -158,6 +161,13 @@ export default function EditZonePage() {
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           required
+          style={inputStyle}
+        />
+        <label style={{ display: "block", marginBottom: "0.5rem", marginTop: "0.75rem", fontSize: "0.9rem", fontWeight: 500 }}>City</label>
+        <input
+          value={form.city}
+          onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+          placeholder="e.g. Gweru"
           style={inputStyle}
         />
         <label style={{ display: "block", marginBottom: "0.5rem", marginTop: "0.75rem", fontSize: "0.9rem", fontWeight: 500 }}>Code</label>

@@ -11,6 +11,21 @@ import { env } from "../env.js";
 
 export const authRouter = Router();
 
+function isStrongPassword(pw: string): boolean {
+  if (pw.length < 8) return false;
+  const hasUpper = /[A-Z]/.test(pw);
+  const hasNumber = /\d/.test(pw);
+  const hasSpecial = /[^A-Za-z0-9]/.test(pw);
+  return hasUpper && hasNumber && hasSpecial;
+}
+
+const strongPasswordSchema = z
+  .string()
+  .min(8)
+  .refine((pw) => isStrongPassword(pw), {
+    message: "Password must be at least 8 characters and include an uppercase letter, a number, and a special character.",
+  });
+
 const loginBody = z.object({
   email: z.string().email(),
   password: z.string().min(1),
@@ -170,6 +185,7 @@ authRouter.get("/me", requireAuth(), (req, res) => {
     email: user.email,
     name: user.name,
     phone: user.phone ?? null,
+    city: user.city ?? null,
     role: user.role.code,
     walletBalanceCents: user.walletBalanceCents ?? 0,
   });
@@ -178,6 +194,7 @@ authRouter.get("/me", requireAuth(), (req, res) => {
 const updateMeBody = z.object({
   name: z.string().min(1).max(120).optional().nullable(),
   phone: z.string().min(5).max(20).optional().nullable(),
+  city: z.string().min(1).max(80).optional().nullable(),
 });
 
 authRouter.patch("/me", requireAuth(), async (req, res) => {
@@ -193,6 +210,7 @@ authRouter.patch("/me", requireAuth(), async (req, res) => {
     data: {
       ...(d.name !== undefined ? { name: d.name?.trim() ? d.name.trim() : null } : {}),
       ...(d.phone !== undefined ? { phone: d.phone?.trim() ? d.phone.trim() : null } : {}),
+      ...(d.city !== undefined ? { city: d.city?.trim() ? d.city.trim() : null } : {}),
     },
     include: { role: true },
   });
@@ -201,6 +219,7 @@ authRouter.patch("/me", requireAuth(), async (req, res) => {
     email: updated.email,
     name: updated.name,
     phone: updated.phone,
+    city: updated.city ?? null,
     role: updated.role.code,
     walletBalanceCents: updated.walletBalanceCents ?? 0,
   });
@@ -208,7 +227,7 @@ authRouter.patch("/me", requireAuth(), async (req, res) => {
 
 const registerBody = z.object({
   email: z.string().email(),
-  password: z.string().min(6),
+  password: strongPasswordSchema,
   name: z.string().optional(),
   roleCode: z.enum(["ADMIN", "MOTORIST", "MARSHAL"]),
 });
@@ -286,7 +305,7 @@ authRouter.post("/forgot-password", async (req, res) => {
 
 const resetPasswordBody = z.object({
   token: z.string().min(1),
-  newPassword: z.string().min(6),
+  newPassword: strongPasswordSchema,
 });
 authRouter.post("/reset-password", async (req, res) => {
   const parsed = resetPasswordBody.safeParse(req.body);

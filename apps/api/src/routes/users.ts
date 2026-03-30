@@ -39,8 +39,14 @@ usersRouter.get("/", adminOnly, async (req, res) => {
 
 const createUserBody = z.object({
   email: z.string().email(),
-  password: z.string().min(6),
+  password: z
+    .string()
+    .min(8)
+    .refine((pw) => /[A-Z]/.test(pw), { message: "Password must include an uppercase letter" })
+    .refine((pw) => /\d/.test(pw), { message: "Password must include a number" })
+    .refine((pw) => /[^A-Za-z0-9]/.test(pw), { message: "Password must include a special character" }),
   name: z.string().optional(),
+  city: z.string().min(1).max(80).optional().nullable(),
   roleCode: z.enum(["ADMIN", "MOTORIST", "MARSHAL"]),
 });
 
@@ -50,7 +56,7 @@ usersRouter.post("/", adminOnly, async (req, res) => {
     res.status(400).json({ error: "Invalid body", details: parsed.error.flatten() });
     return;
   }
-  const { email, password, name, roleCode } = parsed.data;
+  const { email, password, name, city, roleCode } = parsed.data;
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     res.status(409).json({ error: "Email already registered" });
@@ -63,11 +69,12 @@ usersRouter.post("/", adminOnly, async (req, res) => {
   }
   const hashed = await bcrypt.hash(password, 10);
   const user = await prisma.user.create({
-    data: { email, password: hashed, name: name ?? null, roleId: role.id },
+    data: { email, password: hashed, name: name ?? null, city: city?.trim() ? city.trim() : null, roleId: role.id },
     select: {
       id: true,
       email: true,
       name: true,
+      city: true,
       suspended: true,
       walletBalanceCents: true,
       createdAt: true,
@@ -154,6 +161,7 @@ usersRouter.post("/:id/reset-password", adminOnly, async (req, res) => {
 const updateUserBody = z.object({
   name: z.string().min(0).optional(),
   roleCode: z.enum(["ADMIN", "MOTORIST", "MARSHAL"]).optional(),
+  city: z.string().min(1).max(80).optional().nullable(),
   suspended: z.boolean().optional(),
   walletBalanceCents: z.number().int().min(0).optional(),
 });
@@ -164,15 +172,17 @@ usersRouter.patch("/:id", adminOnly, async (req, res) => {
     res.status(400).json({ error: "Invalid body", details: parsed.error.flatten() });
     return;
   }
-  const { name, roleCode, suspended } = parsed.data;
+  const { name, roleCode, suspended, city } = parsed.data;
   const { walletBalanceCents } = parsed.data;
   const data: {
     name?: string | null;
     roleId?: string;
+    city?: string | null;
     suspended?: boolean;
     walletBalanceCents?: number;
   } = {};
   if (name !== undefined) data.name = name || null;
+  if (city !== undefined) data.city = city?.trim() ? city.trim() : null;
   if (suspended !== undefined) data.suspended = suspended;
   if (walletBalanceCents !== undefined) data.walletBalanceCents = walletBalanceCents;
   if (roleCode !== undefined) {
@@ -191,6 +201,7 @@ usersRouter.patch("/:id", adminOnly, async (req, res) => {
         id: true,
         email: true,
         name: true,
+        city: true,
         suspended: true,
         walletBalanceCents: true,
         role: { select: { code: true, name: true } },

@@ -13,6 +13,7 @@ function ResetPasswordPageContent() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  const [touched, setTouched] = useState(false);
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
   const { user } = useAuth();
@@ -25,12 +26,16 @@ function ResetPasswordPageContent() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setTouched(true);
     if (password !== confirm) {
       setError("Passwords do not match");
       return;
     }
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters");
+    const hasUpper = /[A-Z]/.test(password);
+    const hasNumber = /\d/.test(password);
+    const hasSpecial = /[^A-Za-z0-9]/.test(password);
+    if (password.length < 8 || !hasUpper || !hasNumber || !hasSpecial) {
+      setError("Password must be at least 8 characters and include an uppercase letter, a number, and a special character.");
       return;
     }
     if (!token) {
@@ -112,10 +117,11 @@ function ResetPasswordPageContent() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              onBlur={() => setTouched(true)}
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
-              placeholder="At least 6 characters"
+              placeholder="Min 8 chars • Uppercase • Number • Special"
             />
           </div>
           <div className="form-group">
@@ -125,12 +131,18 @@ function ResetPasswordPageContent() {
               type="password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
+              onBlur={() => setTouched(true)}
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
               placeholder="Repeat password"
             />
           </div>
+          {touched && !error && (
+            <div style={{ fontSize: "0.8125rem", color: "var(--text-muted)", marginBottom: "0.75rem" }}>
+              Use at least 8 characters, with 1 uppercase letter, 1 number, and 1 special character.
+            </div>
+          )}
           <button type="submit" className="btn-primary" disabled={submitting}>
             {submitting ? "Updating…" : "Update password"}
           </button>

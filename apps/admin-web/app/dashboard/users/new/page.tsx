@@ -18,22 +18,35 @@ const inputStyle: React.CSSProperties = {
 
 export default function NewUserPage() {
   const router = useRouter();
-  const [form, setForm] = useState({ email: "", name: "", roleCode: "MOTORIST" as (typeof ROLES)[number] });
+  const [form, setForm] = useState({ email: "", name: "", city: "", roleCode: "MOTORIST" as (typeof ROLES)[number] });
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
+
+  const emailValue = form.email.trim();
+  const emailValid =
+    emailValue.length > 0 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue) &&
+    emailValue.length <= 254;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setEmailTouched(true);
+    if (!emailValid) {
+      setError("Please enter a valid email address.");
+      return;
+    }
     setSubmitting(true);
     try {
       await api("/api/users", {
         method: "POST",
         body: JSON.stringify({
-          email: form.email,
+          email: emailValue,
           // Default temporary password; user changes it on first login.
-          password: "password",
+          password: "Password#1",
           name: form.name || undefined,
+          city: form.city?.trim() ? form.city.trim() : null,
           roleCode: form.roleCode,
         }),
       });
@@ -86,15 +99,33 @@ export default function NewUserPage() {
           type="email"
           value={form.email}
           onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+          onBlur={() => setEmailTouched(true)}
           required
-          style={inputStyle}
+          style={{
+            ...inputStyle,
+            borderColor: emailTouched && !emailValid ? "var(--danger)" : inputStyle.border as any,
+          }}
         />
+        {emailTouched && !emailValid && (
+          <div style={{ marginTop: "0.4rem", color: "var(--danger)", fontSize: "0.85rem", fontWeight: 600 }}>
+            Enter a valid email like <code>name@example.com</code>.
+          </div>
+        )}
 
         <label style={{ display: "block", marginBottom: "0.5rem", marginTop: "0.75rem", fontSize: "0.9rem", fontWeight: 500 }}>Name (optional)</label>
         <input
           type="text"
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+          style={inputStyle}
+        />
+
+        <label style={{ display: "block", marginBottom: "0.5rem", marginTop: "0.75rem", fontSize: "0.9rem", fontWeight: 500 }}>City (optional)</label>
+        <input
+          type="text"
+          value={form.city}
+          onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+          placeholder="e.g. Gweru"
           style={inputStyle}
         />
 
@@ -110,7 +141,7 @@ export default function NewUserPage() {
         </select>
 
         <div style={{ marginTop: "1rem", marginBottom: "0.75rem", fontSize: "0.8rem", color: "var(--text-muted)" }}>
-          Initial password will be <code>password</code>. The user will be prompted to change it on first login.
+          Initial password will be <code>Password#1</code>. The user will be prompted to change it on first login.
         </div>
 
         <button

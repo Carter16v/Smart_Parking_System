@@ -42,8 +42,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       setState(() => _error = 'Email and password are required.');
       return;
     }
-    if (password.length < 6) {
-      setState(() => _error = 'Password must be at least 6 characters.');
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(password);
+    final hasNumber = RegExp(r'\d').hasMatch(password);
+    final hasSpecial = RegExp(r'[^A-Za-z0-9]').hasMatch(password);
+    if (password.length < 8 || !hasUpper || !hasNumber || !hasSpecial) {
+      setState(
+        () => _error =
+            'Password must be at least 8 characters and include an uppercase letter, a number, and a special character.',
+      );
       return;
     }
     if (password != confirm) {

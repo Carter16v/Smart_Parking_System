@@ -108,6 +108,7 @@ export interface User {
   id: string;
   email: string;
   name: string | null;
+  city?: string | null;
   role: "ADMIN" | "MOTORIST" | "MARSHAL";
 }
 
@@ -115,6 +116,7 @@ export interface Zone {
   id: string;
   name: string;
   code: string;
+  city?: string | null;
   ratePerMin: string;
   capacity: number;
   latitude: string | null;
@@ -125,6 +127,7 @@ export interface Zone {
   occupancyPercent?: number;
   violationCount?: number;
   congestion?: "normal" | "high" | "full";
+  distanceMeters?: number;
 }
 
 export interface ParkingSession {

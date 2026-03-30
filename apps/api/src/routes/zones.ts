@@ -10,6 +10,7 @@ const availabilityOverrideEnum = z.enum(["Available", "Limited", "Almost Full", 
 const createZoneBody = z.object({
   name: z.string().min(1),
   code: z.string().min(1).max(20),
+  city: z.string().min(1).max(80).optional().nullable(),
   ratePerMin: z.number().positive(),
   capacity: z.number().int().min(0),
   latitude: z.number().min(-90).max(90).optional().nullable(),
@@ -39,9 +40,100 @@ function withFallbackCoordinates(index: number, latitude: unknown, longitude: un
   };
 }
 
-zonesRouter.get("/", async (_req, res) => {
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+const nearbyQuery = z.object({
+  latitude: z.coerce.number().min(-90).max(90),
+  longitude: z.coerce.number().min(-180).max(180),
+  radiusMeters: z.coerce.number().int().min(50).max(200000).optional().default(5000),
+  city: z.string().min(1).max(80).optional(),
+});
+
+zonesRouter.get("/nearby", async (req, res) => {
+  const parsed = nearbyQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid query", details: parsed.error.flatten() });
+    return;
+  }
+  const { latitude, longitude, radiusMeters, city } = parsed.data;
+
+  const where = {
+    enabled: true,
+    latitude: { not: null },
+    longitude: { not: null },
+    ...(city?.trim()
+      ? { city: { equals: city.trim(), mode: "insensitive" as const } }
+      : {}),
+  };
+
   const [zones, activeCounts] = await Promise.all([
-    prisma.zone.findMany({ orderBy: { code: "asc" } }),
+    prisma.zone.findMany({
+      where,
+      orderBy: { code: "asc" },
+    }),
+    prisma.parkingSession.groupBy({
+      by: ["zoneId"],
+      where: { status: { in: [...ACTIVE_STATUSES] } },
+      _count: { id: true },
+    }),
+  ]);
+
+  const activeByZoneId = Object.fromEntries(activeCounts.map((a) => [a.zoneId, a._count.id]));
+  type Availability = "Available" | "Limited" | "Almost Full" | "Full";
+  const getAvailability = (pct: number): Availability =>
+    pct < 25 ? "Available" : pct < 50 ? "Limited" : pct < 75 ? "Almost Full" : "Full";
+
+  const list = zones
+    .map((z) => {
+      const zLat = Number(z.latitude);
+      const zLng = Number(z.longitude);
+      const distanceMeters = haversineMeters(latitude, longitude, zLat, zLng);
+      return { z, distanceMeters };
+    })
+    .filter((x) => x.distanceMeters <= radiusMeters)
+    .sort((a, b) => a.distanceMeters - b.distanceMeters)
+    .map(({ z, distanceMeters }) => {
+      const active = activeByZoneId[z.id] ?? 0;
+      const cap = z.capacity > 0 ? z.capacity : 1;
+      const occupancyPercent = Math.min(100, Math.round((active / cap) * 100));
+      const availability: Availability =
+        (z as any).availabilityOverride && ["Available", "Limited", "Almost Full", "Full"].includes((z as any).availabilityOverride)
+          ? (z as any).availabilityOverride
+          : getAvailability(occupancyPercent);
+      return {
+        ...z,
+        activeSessions: active,
+        occupancyPercent,
+        availability,
+        distanceMeters: Math.round(distanceMeters),
+      };
+    });
+
+  res.json(list);
+});
+
+zonesRouter.get("/", async (req, res) => {
+  const cityParam =
+    typeof req.query.city === "string" && req.query.city.trim()
+      ? req.query.city.trim()
+      : null;
+
+  const [zones, activeCounts] = await Promise.all([
+    prisma.zone.findMany({
+      where: cityParam ? { city: { equals: cityParam, mode: "insensitive" } } : undefined,
+      orderBy: { code: "asc" },
+    }),
     prisma.parkingSession.groupBy({
       by: ["zoneId"],
       where: { status: { in: [...ACTIVE_STATUSES] } },

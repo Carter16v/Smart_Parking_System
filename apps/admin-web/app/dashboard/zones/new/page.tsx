@@ -29,6 +29,7 @@ const submitBtnStyle: React.CSSProperties = {
 const initialForm = {
   name: "",
   code: "",
+  city: "",
   ratePerMin: "0.5",
   capacity: "50",
   latitude: "",
@@ -51,6 +52,7 @@ export default function NewZonePage() {
     const body = {
       name: form.name,
       code: form.code,
+      city: form.city?.trim() ? form.city.trim() : null,
       ratePerMin: Number(form.ratePerMin),
       capacity: Number(form.capacity),
       latitude: form.latitude ? Number(form.latitude) : null,
@@ -109,6 +111,13 @@ export default function NewZonePage() {
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           required
+          style={inputStyle}
+        />
+        <label style={{ display: "block", marginBottom: "0.5rem", marginTop: "0.75rem", fontSize: "0.9rem", fontWeight: 500 }}>City</label>
+        <input
+          value={form.city}
+          onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+          placeholder="e.g. Gweru"
           style={inputStyle}
         />
         <label style={{ display: "block", marginBottom: "0.5rem", marginTop: "0.75rem", fontSize: "0.9rem", fontWeight: 500 }}>Code</label>
