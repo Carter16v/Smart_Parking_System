@@ -8,11 +8,11 @@ import { useEffect } from "react";
 type Role = "ADMIN" | "MARSHAL" | "MOTORIST";
 
 const nav: { href: string; label: string; roles: Role[] }[] = [
-  { href: "/dashboard", label: "Dashboard", roles: ["ADMIN", "MARSHAL"] },
+  { href: "/dashboard", label: "Dashboard", roles: ["ADMIN"] },
   { href: "/dashboard/zones", label: "Zones", roles: ["ADMIN"] },
-  { href: "/dashboard/sessions", label: "Sessions", roles: ["ADMIN", "MARSHAL"] },
-  { href: "/dashboard/plates", label: "Plates", roles: ["ADMIN", "MARSHAL"] },
-  { href: "/dashboard/violations", label: "Violations", roles: ["ADMIN", "MARSHAL"] },
+  { href: "/dashboard/sessions", label: "Sessions", roles: ["ADMIN"] },
+  { href: "/dashboard/plates", label: "Plates", roles: ["ADMIN"] },
+  { href: "/dashboard/violations", label: "Violations", roles: ["ADMIN"] },
   { href: "/dashboard/users", label: "Users", roles: ["ADMIN"] },
   { href: "/dashboard/transactions", label: "Transactions", roles: ["ADMIN"] },
   { href: "/dashboard/wallet-topups", label: "Wallet Topups", roles: ["ADMIN"] },
@@ -44,6 +44,14 @@ export default function DashboardLayout({
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [user, loading, router]);
+
+  useEffect(() => {
+    if (loading || !user) return;
+    if (user.role !== "ADMIN") {
+      logout();
+      router.replace("/login");
+    }
+  }, [loading, user, router, logout]);
 
   const isActive = (href: string) => pathname === href || (href !== "/dashboard" && pathname.startsWith(href));
   const visibleNav = user ? nav.filter((item) => item.roles.includes(user.role)) : [];
