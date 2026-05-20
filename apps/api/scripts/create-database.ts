@@ -11,14 +11,28 @@ if (!url || !url.startsWith("mysql")) {
   process.exit(1);
 }
 
-const match = url.match(/mysql:\/\/([^:]+):([^@]+)@([^/]+)\/([^/?]+)/);
-if (!match) {
+let user = "";
+let password = "";
+let host = "";
+let port = "3306";
+let database = "";
+
+try {
+  const parsed = new URL(url);
+  user = decodeURIComponent(parsed.username || "");
+  password = decodeURIComponent(parsed.password || "");
+  host = parsed.hostname || "localhost";
+  port = parsed.port || "3306";
+  database = parsed.pathname.replace(/^\//, "");
+} catch {
   console.error("DATABASE_URL format: mysql://user:password@host:port/database");
   process.exit(1);
 }
 
-const [, user, password, hostPort, database] = match;
-const [host, port = "3306"] = hostPort.split(":");
+if (!user || !database) {
+  console.error("DATABASE_URL must include username and database name.");
+  process.exit(1);
+}
 
 async function main() {
   const connection = await createConnection({

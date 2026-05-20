@@ -1,0 +1,23 @@
+{
+  "model": "HistGradientBoostingRegressor",
+  "modelVersion": "hgb-v1",
+  "horizonMinutes": 30,
+  "dataSource": "occupancy_snapshots",
+  "rows": {
+    "total": 14820,
+    "train": 11856,
+    "test": 2964
+  },
+  "metrics": {
+    "mae": 9.944,
+    "rmse": 15.4706
+  },
+  "features": [
+    "occupancy_percent",
+    "traffic_index",
+    "trend_net",
+    "active_sessions",
+    "capacity",
+    "base_rate_per_min"
+  ]
+}

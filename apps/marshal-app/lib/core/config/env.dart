@@ -15,7 +15,17 @@ class AppEnv {
   static const List<String> _defaultLanApiBaseUrls = [
     'http://10.150.6.82:4000',
     'http://143.244.184.63:82',
+    'http://192.168.159.1',
+    'http://172.20.10.1',
+    'http://172.20.10.3:4000',
+    'http://172.20.10.3',
+    'http://172.20.10.5:4000',
+    'http://172.20.10.5',
+    'http://192.168.1.47:4000',
+    'http://192.168.1.47',
   ];
+
+  //flutter run --dart-define=API_BASE_URL=http://192.168.159.1
 
   static String get apiBaseUrl => apiBaseUrlCandidates.first;
 

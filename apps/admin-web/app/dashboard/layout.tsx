@@ -20,8 +20,8 @@ const nav: { href: string; label: string; roles: Role[] }[] = [
   { href: "/dashboard/audit", label: "Audit log", roles: ["ADMIN"] },
   { href: "/dashboard/webhook-logs", label: "Webhook logs", roles: ["ADMIN"] },
   { href: "/dashboard/occupancy-snapshots", label: "Occupancy snapshots", roles: ["ADMIN"] },
-  { href: "/dashboard/api-keys", label: "API keys", roles: ["ADMIN"] },
-  { href: "/dashboard/settings", label: "Settings", roles: ["ADMIN"] },
+  //{ href: "/dashboard/api-keys", label: "API keys", roles: ["ADMIN"] },
+  //{ href: "/dashboard/settings", label: "Settings", roles: ["ADMIN"] },
 ];
 
 function getInitials(email: string, name: string | null): string {
